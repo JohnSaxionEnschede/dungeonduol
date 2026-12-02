@@ -11,6 +11,7 @@ public class Main {
         GameApp.addScreen("YourGameScreen", new YourGameScreen());
 
         // Start game loop and show main menu screen Melvin is een furry there
+        // John krijgt nog een belletje van eppstein (frank)
         // test comment
         // Frank van doorn
         GameApp.start("Your Game Name", 800, 450, 60, false, "MainMenuScreen");
