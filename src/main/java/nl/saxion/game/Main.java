@@ -11,6 +11,7 @@ public class Main {
         GameApp.addScreen("YourGameScreen", new YourGameScreen());
 
         // Start game loop and show main menu screen
+        // test comment
         GameApp.start("Your Game Name", 800, 450, 60, false, "MainMenuScreen");
     }
 }
