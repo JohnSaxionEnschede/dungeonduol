@@ -10,8 +10,7 @@ public class Main {
         GameApp.addScreen("MainMenuScreen", new MainMenuScreen());
         GameApp.addScreen("YourGameScreen", new YourGameScreen());
 
-        // Start game loop and show main menu screen Melvin is een furry there
-        // John krijgt nog een belletje van eppstein (frank)
+        // Start game loop and show main menu screen hello there
         // test comment
         //hoi
 
