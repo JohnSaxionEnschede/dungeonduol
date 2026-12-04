@@ -34,6 +34,8 @@ public class MainMenuScreen extends ScalableGameScreen {
         GameApp.drawTextCentered("basic", "Start Game (press enter)", getWorldWidth()/2, getWorldHeight()/2, "amber-500");
         GameApp.getFont("basic").getData().setScale(1f);
         GameApp.endSpriteRendering();
+
+
     }
 
     private float getResponsiveFontScale() {
