@@ -12,13 +12,20 @@ public class YourGameScreen extends ScalableGameScreen {
     String randomBoxColor = "violet-500";
     String randomBackgroundColor = "black";
     Box centeredBox = new Box();
-    Rectangle Healthbar = new Rectangle(10,10);
+
+//   Player 1 health
+    Rectangle Healthbar = new Rectangle(100,100);
     int maxHealth = 100;
     int health = 100;
-    int healths=100;
-
-    float maxBarWidth = 100f; // Set this to your full bar width
-
+    int healths =100;
+    float maxBarWidth = 100f;
+//    player 2 health
+    Rectangle Healthbarp2= new Rectangle(100,100);
+    int maxHealthp2=100;
+    int healthp2=100;
+    int healthsp2 =100;
+    float maxBarWidthp2 = 100f;
+//    Color for the health bar
     String healthbarcolor= "pink-500";
     public YourGameScreen() {
         super(1280, 720);
@@ -36,10 +43,8 @@ public class YourGameScreen extends ScalableGameScreen {
     @Override
     public void render(float delta) {
         super.render(delta);
-        float Healthbarx= getWorldHeight() /2 -maxHealth/2;
-        float Healthbary= getWorldWidth() /2 -maxHealth/2;
 
-//        For now left mouse click is the dmg trigger
+//        Player 1 dmg
         GameApp.clearScreen(randomBackgroundColor);
         if (Gdx.input.isButtonJustPressed(Input.Buttons.LEFT)) {
             healths -= 10;
@@ -52,14 +57,31 @@ public class YourGameScreen extends ScalableGameScreen {
         }
         int clampedHealth = Math.max(0, Math.min(health, maxHealth));
         Healthbar.width = (int) (maxBarWidth * ((float) clampedHealth / maxHealth));
+//        player 2 dmg
+        if (Gdx.input.isButtonJustPressed(Input.Buttons.RIGHT)) {
+            maxBarWidthp2 -= 10;
+            maxBarWidthp2 = Math.max(0f, maxBarWidthp2);
+        }
+        clampedHealth = Math.max(0, Math.min(healthp2, maxHealthp2));
+        Healthbarp2.width = (int) (maxBarWidthp2 * ((float) clampedHealth / maxHealthp2));
+        if (Gdx.input.isButtonJustPressed(Input.Buttons.RIGHT)) {
+            healthsp2 -= 10;
+            healthsp2= Math.max(0,healthsp2);
+        }
 
-// 3. Draw both the bar and the number
+//        Player 1 health position
         GameApp.startShapeRenderingFilled();
-        GameApp.drawRect(Healthbarx, Healthbary, maxBarWidth, Healthbar.height, "gray-700");
-        GameApp.drawRect(Healthbarx, Healthbary, Healthbar.width, Healthbar.height, healthbarcolor);
+        GameApp.drawRect(75, 600, Healthbar.width, Healthbar.height, healthbarcolor);
         GameApp.endShapeRendering();
         GameApp.startSpriteRendering();
-        GameApp.drawText("default", String.valueOf(healths), 349,640, "white");
+        GameApp.drawText("default", String.valueOf(healths), 110,646, "white");
+        GameApp.endSpriteRendering();
+//        Player 2 health position
+        GameApp.startShapeRenderingFilled();
+        GameApp.drawRect(1100, 600, Healthbarp2.width, Healthbarp2.height, healthbarcolor);
+        GameApp.endShapeRendering();
+        GameApp.startSpriteRendering();
+        GameApp.drawText("default", String.valueOf(healthsp2), 1140,645, "white");
         GameApp.endSpriteRendering();
 
     }

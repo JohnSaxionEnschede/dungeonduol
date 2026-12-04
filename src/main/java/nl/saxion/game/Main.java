@@ -14,7 +14,7 @@ public class Main {
         // test comment
         //hoi
 
-        // Frank van doorn
+
         GameApp.start("Your Game Name", 800, 450, 60, false, "MainMenuScreen");
     }
 }
