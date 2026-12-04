@@ -28,6 +28,8 @@ public class MainMenuScreen extends ScalableGameScreen {
         GameApp.startSpriteRendering();
         GameApp.drawTextCentered("basic", "Start Game (press enter)", getWorldWidth()/2, getWorldHeight()/2, "amber-500");
         GameApp.endSpriteRendering();
+
+
     }
 
     @Override

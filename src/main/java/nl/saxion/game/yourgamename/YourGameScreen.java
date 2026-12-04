@@ -4,6 +4,7 @@ import com.badlogic.gdx.Game;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
 import nl.saxion.gameapp.GameApp;
+import nl.saxion.gameapp.screens.GameScreen;
 import nl.saxion.gameapp.screens.ScalableGameScreen;
 
 import java.awt.*;
@@ -27,6 +28,8 @@ public class YourGameScreen extends ScalableGameScreen {
     float maxBarWidthp2 = 100f;
 //    Color for the health bar
     String healthbarcolor= "pink-500";
+    private String Deathscreen;
+
     public YourGameScreen() {
         super(1280, 720);
     }
@@ -69,6 +72,7 @@ public class YourGameScreen extends ScalableGameScreen {
             healthsp2= Math.max(0,healthsp2);
         }
 
+
 //        Player 1 health position
         GameApp.startShapeRenderingFilled();
         GameApp.drawRect(75, 600, Healthbar.width, Healthbar.height, healthbarcolor);
@@ -83,7 +87,10 @@ public class YourGameScreen extends ScalableGameScreen {
         GameApp.startSpriteRendering();
         GameApp.drawText("default", String.valueOf(healthsp2), 1140,645, "white");
         GameApp.endSpriteRendering();
-
+        if (healths == 0 && healthsp2==0){
+            GameApp.switchScreen("Deathscreen");
+//            GameApp.clearScreen();
+        }
     }
 
     private String getRandomColor() {
