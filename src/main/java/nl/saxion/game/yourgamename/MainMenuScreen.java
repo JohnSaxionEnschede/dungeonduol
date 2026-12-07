@@ -1,17 +1,21 @@
 package nl.saxion.game.yourgamename;
 
 import com.badlogic.gdx.Input;
+import com.badlogic.gdx.Gdx;
 import nl.saxion.gameapp.GameApp;
 import nl.saxion.gameapp.screens.ScalableGameScreen;
 
 public class MainMenuScreen extends ScalableGameScreen {
+    private int fontReferenceScreenHeight;
+
     public MainMenuScreen() {
         super(1280, 720);
     }
 
     @Override
     public void show() {
-        GameApp.addFont("basic", "fonts/basic.ttf", 100);
+        fontReferenceScreenHeight = Math.max(1, Gdx.graphics.getHeight());
+        GameApp.addFont("basic", "fonts/basic.ttf", 56);
     }
 
     @Override
@@ -26,8 +30,16 @@ public class MainMenuScreen extends ScalableGameScreen {
         // Render the main menu
         GameApp.clearScreen("black");
         GameApp.startSpriteRendering();
+        GameApp.getFont("basic").getData().setScale(getResponsiveFontScale());
         GameApp.drawTextCentered("basic", "Start Game (press enter)", getWorldWidth()/2, getWorldHeight()/2, "amber-500");
+        GameApp.getFont("basic").getData().setScale(1f);
         GameApp.endSpriteRendering();
+
+
+    }
+
+    private float getResponsiveFontScale() {
+        return (float) fontReferenceScreenHeight / Math.max(1, Gdx.graphics.getHeight());
     }
 
     @Override

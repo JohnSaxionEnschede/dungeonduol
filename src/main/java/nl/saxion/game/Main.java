@@ -1,5 +1,6 @@
 package nl.saxion.game;
 
+import nl.saxion.game.yourgamename.Deathscreen;
 import nl.saxion.game.yourgamename.YourGameScreen;
 import nl.saxion.game.yourgamename.MainMenuScreen;
 import nl.saxion.gameapp.GameApp;
@@ -9,10 +10,12 @@ public class Main {
         // Add screens
         GameApp.addScreen("MainMenuScreen", new MainMenuScreen());
         GameApp.addScreen("YourGameScreen", new YourGameScreen());
-
-        // Start game loop and show main menu screen Melvin is een furry there
-        // John krijgt nog een belletje van eppstein (frank)
+        GameApp.addScreen("Deathscreen", new Deathscreen());
+        // Start game loop and show main menu screen hello there
         // test comment
+        //hoi
+
+
         GameApp.start("Your Game Name", 800, 450, 60, false, "MainMenuScreen");
     }
 }
