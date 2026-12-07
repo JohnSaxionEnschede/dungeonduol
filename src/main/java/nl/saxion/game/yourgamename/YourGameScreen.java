@@ -2,31 +2,31 @@ package nl.saxion.game.yourgamename;
 
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
+import com.badlogic.gdx.math.MathUtils;
 import nl.saxion.gameapp.GameApp;
 import nl.saxion.gameapp.screens.ScalableGameScreen;
 
-import java.awt.*;
-
 public class YourGameScreen extends ScalableGameScreen {
-health playerhealth = new health();
+    private static final float LEVEL_WIDTH = 5000f;
+    private static final float GROUND_Y = 120f;
+    private static final float PLATFORM_X = 570f;
+    private static final float PLATFORM_Y = 250f;
+    private static final float PLATFORM_WIDTH = 270f;
+    private static final float HEALTH_BAR_WIDTH = 300f;
+    private static final float HEALTH_BAR_HEIGHT = 24f;
+    private static final float HEALTH_BAR_MARGIN = 35f;
 
-    // Hier met characterType invullen welke player de knight en welke de archer is
-    Player WSAD = new Player("knight");
-    Player pijltjes = new Player("archer");
-
-    // Cooldown tests
-    Cooldown testCd = new Cooldown(2f); // 1 sec
-    Cooldown testCd2 = new Cooldown(1f);
-
-//   Player 1 health
-    Rectangle Healthbar = new Rectangle(100,100);
-
-//    player 2 health
-    Rectangle Healthbarp2= new Rectangle(100,100);
-
-//    Color for the health bar
-    String healthbarcolor= "pink-500";
-    private String Deathscreen;
+    private final Player player1 = new Player(
+            120f, Input.Keys.A, Input.Keys.D, Input.Keys.W,
+            Input.Keys.SPACE, Input.Keys.SHIFT_LEFT, Input.Keys.Q,
+            Input.Keys.H, Input.Keys.X, Input.Keys.R, true
+    );
+    private final Player player2 = new Player(
+            660f, Input.Keys.LEFT, Input.Keys.RIGHT, Input.Keys.UP,
+            Input.Keys.J, Input.Keys.K, Input.Keys.L,
+            Input.Keys.U, Input.Keys.I, Input.Keys.O, false
+    );
+    private final PauseMenu pauseMenu = new PauseMenu();
 
     public YourGameScreen() {
         super(1280, 720);
@@ -34,109 +34,226 @@ health playerhealth = new health();
 
     @Override
     public void show() {
+        player1.reset(GROUND_Y);
+        player2.reset(GROUND_Y);
+        pauseMenu.reset(getWorldHeight(), Gdx.graphics.getHeight());
+        getWorldCamera().position.set(getWorldWidth() / 2f, getWorldHeight() / 2f, 0f);
+        getWorldCamera().update();
 
-        Healthbar.height=100;
-        Healthbar.width=400;
+        GameApp.addSpriteSheet("archerIdle", "sprites/archer/Archer_Idle.png", 100, 100);
+        GameApp.addSpriteSheet("archerWalk", "sprites/archer/Archer_Walk.png", 100, 100);
+        GameApp.addSpriteSheet("archerLightAttack", "sprites/archer/Archer_Attack01.png", 100, 100);
+        GameApp.addSpriteSheet("archerHeavyAttack", "sprites/archer/Archer_Attack02.png", 100, 100);
+        GameApp.addSpriteSheet("archerHurt", "sprites/archer/Archer_Hurt.png", 100, 100);
+        GameApp.addSpriteSheet("archerDeath", "sprites/archer/Archer_Death.png", 100, 100);
+        GameApp.addTexture("piercingArrow", "sprites/archer/Arrow02.png",
+                com.badlogic.gdx.graphics.Texture.TextureFilter.Nearest);
+        GameApp.addFont("archerHudFont", "fonts/basic.ttf", 18);
+        GameApp.addFont("pauseMenuFont", "fonts/basic.ttf", 24);
     }
 
     @Override
     public void render(float delta) {
         super.render(delta);
 
-        // Frames aftellen
-        testCd.update(delta);
-        testCd2.update(delta);
-
-        handlePlayerInput(delta);
-
-        // Calculate where the box would be (we draw it in the center of the world)
-
-
-
-
-        // Draw elements
-//        Player 1 dmg
-        GameApp.clearScreen();
-        if (Gdx.input.isButtonJustPressed(Input.Buttons.LEFT)) {
-            playerhealth.healths -= 10;
-            playerhealth.healths= Math.max(0, playerhealth.healths);
+        if (GameApp.isKeyJustPressed(Input.Keys.ESCAPE)
+                && (player1.getHealth() > 0 || player2.getHealth() > 0)) {
+            pauseMenu.toggle(getWorldHeight());
         }
 
-        if (Gdx.input.isButtonJustPressed(Input.Buttons.LEFT)) {
-            playerhealth.maxBarWidth -= 10;
-            playerhealth.maxBarWidth = Math.max(0f, playerhealth.maxBarWidth);
-        }
-        int clampedHealth = Math.max(0, Math.min(playerhealth.health, playerhealth.maxHealth));
-        Healthbar.width = (int) (playerhealth.maxBarWidth * ((float) clampedHealth / playerhealth.maxHealth));
-//        player 2 dmg
-        if (Gdx.input.isButtonJustPressed(Input.Buttons.RIGHT)) {
-            playerhealth.maxBarWidthp2 -= 10;
-            playerhealth.maxBarWidthp2 = Math.max(0f, playerhealth.maxBarWidthp2);
-        }
-        clampedHealth = Math.max(0, Math.min(playerhealth.healthp2, playerhealth.maxHealthp2));
-        Healthbarp2.width = (int) (playerhealth.maxBarWidthp2 * ((float) clampedHealth / playerhealth.maxHealthp2));
-        if (Gdx.input.isButtonJustPressed(Input.Buttons.RIGHT)) {
-            playerhealth.healthsp2 -= 10;
-            playerhealth.healthsp2= Math.max(0,playerhealth.healthsp2);
+        pauseMenu.update(delta);
+        if (!pauseMenu.isPaused() && pauseMenu.getOverlayAlpha() <= 0.01f) {
+            updatePlayer(player1, delta);
+            updatePlayer(player2, delta);
+        } else {
+            updateDeadPlayerAnimations(delta);
         }
 
-
-//        Player 1 health position
-        GameApp.startShapeRenderingFilled();
-        GameApp.drawRect(75, 600, Healthbar.width, Healthbar.height, healthbarcolor);
-        GameApp.endShapeRendering();
-        GameApp.endShapeRendering();
-        GameApp.startSpriteRendering();
-        GameApp.drawText("default", String.valueOf(playerhealth.healths), 110,646, "white");
-        GameApp.endSpriteRendering();
-//        Player 2 health position
-        GameApp.startShapeRenderingFilled();
-        GameApp.drawRect(1100, 600, Healthbarp2.width, Healthbarp2.height, healthbarcolor);
-        GameApp.endShapeRendering();
-        GameApp.startSpriteRendering();
-        GameApp.drawText("default", String.valueOf(playerhealth.healthsp2), 1140,645, "white");
-        GameApp.endSpriteRendering();
-        if (playerhealth.healths == 0 && playerhealth.healthsp2==0){
+        if (player1.getHealth() == 0 && player2.getHealth() == 0
+                && player1.isDeathAnimationFinished() && player2.isDeathAnimationFinished()) {
             GameApp.switchScreen("Deathscreen");
+            return;
+        }
+
+        updateCamera();
+        drawWorld();
+        drawPlayersAndHud();
+
+        if (pauseMenu.getOverlayAlpha() > 0.01f) {
+            PauseMenu.Action action = pauseMenu.render(
+                    delta,
+                    getWorldCamera().position.x,
+                    getWorldHeight() / 2f,
+                    getWorldWidth(),
+                    getWorldHeight(),
+                    getMouseX(),
+                    getMouseY()
+            );
+            handlePauseMenuAction(action);
         }
     }
 
-    private String getRandomColor() {
-        int randomIndex = (int)GameApp.random(0, GameApp.getAllColors().length-1);
-        return GameApp.getAllColors()[randomIndex];
+    private void updatePlayer(Player player, float delta) {
+        player.update(delta, GROUND_Y, PLATFORM_X, PLATFORM_Y, PLATFORM_WIDTH, LEVEL_WIDTH);
+        player.updateArrows(delta, LEVEL_WIDTH);
     }
 
-    public void handlePlayerInput(float delta) {
-        // Light Attack & Heavy Attack, speler 1: F & speler 2: numpad 1
-        if (GameApp.isKeyJustPressed(Input.Keys.F)) {
-            if (testCd.isReady()) {
-                System.out.println("Speler 1: light attack!");
-                testCd.start();
-            } else {
-                System.out.println("On cooldown!");
+    private void updateDeadPlayerAnimations(float delta) {
+        if (player1.getHealth() == 0) {
+            player1.updateDeathAnimation(delta);
+        }
+        if (player2.getHealth() == 0) {
+            player2.updateDeathAnimation(delta);
+        }
+    }
+
+    private void drawWorld() {
+        float cameraLeft = getWorldCamera().position.x - getWorldWidth() / 2f;
+        float cameraBottom = getWorldCamera().position.y - getWorldHeight() / 2f;
+        GameApp.clearScreen("slate-900");
+        GameApp.startShapeRenderingFilled();
+        GameApp.drawRect(cameraLeft, GROUND_Y, getWorldWidth(), getWorldHeight() - GROUND_Y, "slate-800");
+
+        int firstBrickColumn = (int) Math.floor(cameraLeft / 160f) - 1;
+        int lastBrickColumn = (int) Math.ceil((cameraLeft + getWorldWidth()) / 160f);
+        int firstBrickRow = (int) Math.floor(GROUND_Y / 80f);
+        int lastBrickRow = (int) Math.ceil((cameraBottom + getWorldHeight()) / 80f);
+        for (int row = firstBrickRow; row < lastBrickRow; row++) {
+            for (int column = firstBrickColumn; column <= lastBrickColumn; column++) {
+                float brickX = column * 160f + (row % 2 == 0 ? 0f : -80f);
+                float brickY = row * 80f;
+                GameApp.drawRect(brickX + 3f, brickY + 3f, 154f, 74f, "slate-700");
+                GameApp.drawRect(brickX + 6f, brickY + 6f, 148f, 68f, "slate-800");
             }
         }
-        if (GameApp.isKeyJustPressed(Input.Keys.NUMPAD_1)) {
-            if (testCd2.isReady()) {
-                System.out.println("Speler 2: light attack!");
-                testCd2.start();
-            } else {
-                System.out.println("On cooldown!");
-            }
+
+        GameApp.drawRect(cameraLeft, GROUND_Y, getWorldWidth(), 22f, "slate-600");
+        GameApp.drawRect(cameraLeft, GROUND_Y, getWorldWidth(), 8f, "slate-500");
+        GameApp.drawRect(0f, 0f, LEVEL_WIDTH, GROUND_Y, "amber-900");
+        GameApp.drawRect(0f, GROUND_Y - 16f, LEVEL_WIDTH, 16f, "slate-700");
+        GameApp.drawRect(0f, GROUND_Y - 22f, LEVEL_WIDTH, 6f, "slate-500");
+
+        GameApp.drawRect(PLATFORM_X, PLATFORM_Y - 18f, PLATFORM_WIDTH, 18f, "slate-700");
+        GameApp.drawRect(PLATFORM_X - 8f, PLATFORM_Y, PLATFORM_WIDTH + 16f, 18f, "slate-600");
+        GameApp.drawRect(PLATFORM_X - 8f, PLATFORM_Y + 14f, PLATFORM_WIDTH + 16f, 6f, "slate-500");
+        GameApp.drawRect(PLATFORM_X + 34f, PLATFORM_Y - 48f, 14f, 30f, "slate-700");
+        GameApp.drawRect(PLATFORM_X + PLATFORM_WIDTH - 48f, PLATFORM_Y - 48f, 14f, 30f, "slate-700");
+
+        float firstTorchX = Math.max(240f,
+                (float) Math.floor((cameraLeft - 240f) / 480f) * 480f + 240f);
+        for (float torchX = firstTorchX;
+             torchX < cameraLeft + getWorldWidth() + 240f && torchX < LEVEL_WIDTH;
+             torchX += 480f) {
+            GameApp.drawRect(torchX, GROUND_Y + 320f, 12f, 48f, "amber-800");
+            GameApp.drawRect(torchX - 7f, GROUND_Y + 360f, 26f, 26f, "orange-500");
+            GameApp.drawRect(torchX - 2f, GROUND_Y + 365f, 16f, 16f, "amber-200");
         }
+        GameApp.endShapeRendering();
+    }
 
-        // Block,
+    private void drawPlayersAndHud() {
+        float cameraLeft = getWorldCamera().position.x - getWorldWidth() / 2f;
+        float cameraBottom = getWorldCamera().position.y - getWorldHeight() / 2f;
+        float cameraRight = cameraLeft + getWorldWidth();
 
+        GameApp.startSpriteRendering();
+        drawPlayer(player1);
+        drawPlayer(player2);
+        GameApp.drawText("archerHudFont", "P1: A/D move  W jump  SPACE shoot  SHIFT heavy  Q piercing",
+                cameraLeft + 20f, cameraBottom + getWorldHeight() - 92f, "white");
+        GameApp.drawText("archerHudFont", "P2: LEFT/RIGHT move  UP jump  J shoot  K heavy  L piercing",
+                cameraLeft + 20f, cameraBottom + getWorldHeight() - 118f, "white");
+        GameApp.drawText("archerHudFont", "P1 H: -10 HP / X: death / R: respawn     P2 U: -10 HP / I: death / O: respawn",
+                cameraLeft + 20f, cameraBottom + getWorldHeight() - 144f, "amber-200");
+        GameApp.drawText("archerHudFont",
+                "P1: " + player1.getAnimationLabel() + "   P2: " + player2.getAnimationLabel(),
+                getWorldCamera().position.x - 180f, GROUND_Y + 18f, "white");
+        GameApp.drawText("archerHudFont", "WORLD",
+                getWorldCamera().position.x - 30f, cameraBottom + 18f, "white");
+        GameApp.endSpriteRendering();
 
-        // Dash
+        drawHealthBars(cameraLeft, cameraRight, cameraBottom);
+    }
 
-        // Ability 1
+    private void drawPlayer(Player player) {
+        GameApp.drawSpritesheetFrameCentered(
+                player.getAnimationSpritesheet(),
+                0,
+                player.getAnimationFrame(),
+                player.getX(),
+                player.getSpriteY(),
+                Player.SPRITE_SIZE,
+                Player.SPRITE_SIZE,
+                0f,
+                player.isFacingLeft(),
+                false
+        );
+        for (Player.Arrow arrow : player.getArrows()) {
+            GameApp.drawTextureCentered(
+                    "piercingArrow",
+                    arrow.getX(),
+                    arrow.getY(),
+                    arrow.isPiercing() ? 82f : 64f,
+                    arrow.isPiercing() ? 30f : 24f,
+                    arrow.getVelocityX() < 0f ? 180f : 0f,
+                    false,
+                    false
+            );
+        }
+    }
 
-        // Ability 2
+    private void drawHealthBars(float cameraLeft, float cameraRight, float cameraBottom) {
+        float barY = cameraBottom + getWorldHeight() - HEALTH_BAR_MARGIN - HEALTH_BAR_HEIGHT;
+        float player1BarX = cameraLeft + HEALTH_BAR_MARGIN;
+        float player2BarX = cameraRight - HEALTH_BAR_MARGIN - HEALTH_BAR_WIDTH;
+
+        GameApp.startShapeRenderingFilled();
+        GameApp.drawRect(player1BarX, barY, HEALTH_BAR_WIDTH, HEALTH_BAR_HEIGHT, "slate-950");
+        GameApp.drawRect(player1BarX + 2f, barY + 2f,
+                (HEALTH_BAR_WIDTH - 4f) * player1.getHealth() / player1.getMaxHealth(),
+                HEALTH_BAR_HEIGHT - 4f, "green-500");
+        GameApp.drawRect(player2BarX, barY, HEALTH_BAR_WIDTH, HEALTH_BAR_HEIGHT, "slate-950");
+        GameApp.drawRect(player2BarX + 2f, barY + 2f,
+                (HEALTH_BAR_WIDTH - 4f) * player2.getHealth() / player2.getMaxHealth(),
+                HEALTH_BAR_HEIGHT - 4f, "red-500");
+        GameApp.endShapeRendering();
+
+        GameApp.startSpriteRendering();
+        GameApp.drawText("archerHudFont", "PLAYER 1  " + player1.getHealth() + " / " + player1.getMaxHealth(),
+                player1BarX, barY - 8f, "white");
+        GameApp.drawText("archerHudFont", "PLAYER 2  " + player2.getHealth() + " / " + player2.getMaxHealth(),
+                player2BarX, barY - 8f, "white");
+        GameApp.endSpriteRendering();
+    }
+
+    private void updateCamera() {
+        float halfViewportWidth = getWorldWidth() / 2f;
+        float cameraTargetX = (player1.getX() + player2.getX()) / 2f;
+        float cameraX = MathUtils.clamp(cameraTargetX, halfViewportWidth, LEVEL_WIDTH - halfViewportWidth);
+        getWorldCamera().position.set(cameraX, getWorldHeight() / 2f, 0f);
+        getWorldCamera().update();
+    }
+
+    private void handlePauseMenuAction(PauseMenu.Action action) {
+        switch (action) {
+            case NONE, RESUME -> {
+            }
+            case RESTART -> GameApp.switchScreen("YourGameScreen");
+            case MAIN_MENU -> GameApp.switchScreen("MainMenuScreen");
+            case EXIT -> Gdx.app.exit();
+        }
     }
 
     @Override
     public void hide() {
-
+        GameApp.disposeSpritesheet("archerIdle");
+        GameApp.disposeSpritesheet("archerWalk");
+        GameApp.disposeSpritesheet("archerLightAttack");
+        GameApp.disposeSpritesheet("archerHeavyAttack");
+        GameApp.disposeSpritesheet("archerHurt");
+        GameApp.disposeSpritesheet("archerDeath");
+        GameApp.disposeTexture("piercingArrow");
+        GameApp.disposeFont("archerHudFont");
+        GameApp.disposeFont("pauseMenuFont");
     }
 }

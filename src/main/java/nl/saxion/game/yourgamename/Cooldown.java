@@ -16,8 +16,12 @@ public class Cooldown {
     // Update de cooldown
     public void update(float delta) {
         if (timeLeft > 0) {
-            timeLeft = timeLeft - delta;
+            timeLeft = Math.max(0f, timeLeft - delta);
         }
+    }
+
+    public void reset() {
+        timeLeft = 0f;
     }
 
     // Klaar met de cooldown
