@@ -21,7 +21,7 @@ public class Deathscreen extends ScalableGameScreen{
         super.render(delta);
         GameApp.clearScreen();
         GameApp.startSpriteRendering();
-        GameApp.drawTextCentered("default", "you died", 640,360, "white");
+        GameApp.drawTextCentered("default", "you died, press r to try again, escape to return to menu and q to quit", 640,360, "white");
         GameApp.endSpriteRendering();
 
         if (GameApp.isKeyJustPressed(Input.Keys.R)) {
