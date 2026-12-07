@@ -50,21 +50,9 @@ health playerhealth = new health();
         handlePlayerInput(delta);
 
         // Calculate where the box would be (we draw it in the center of the world)
-        float boxX = getWorldWidth() / 2 - centeredBox.width / 2;
-        float boxY = getWorldHeight() / 2 - centeredBox.height / 2;
 
-        if (GameApp.isButtonJustPressed(Input.Buttons.LEFT)) {
-            float mouseX = getMouseX();
-            float mouseY = getMouseY();
 
-            if (mouseX > boxX && mouseX < boxX + centeredBox.width && mouseY > boxY && mouseY < boxY + centeredBox.height) {
-                // If we pressed the box, then change the color of the box
-                randomBoxColor = getRandomColor();
-            } else {
-                // Otherwise change the color of the background
-                randomBackgroundColor = getRandomColor();
-            }
-        }
+
 
         // Draw elements
 //        Player 1 dmg
@@ -95,7 +83,8 @@ health playerhealth = new health();
 
 //        Player 1 health position
         GameApp.startShapeRenderingFilled();
-        GameApp.drawRect(boxX, boxY, centeredBox.width, centeredBox.height, randomBoxColor);
+        GameApp.drawRect(75, 600, Healthbar.width, Healthbar.height, healthbarcolor);
+        GameApp.endShapeRendering();
         GameApp.endShapeRendering();
         GameApp.startSpriteRendering();
         GameApp.drawText("default", String.valueOf(playerhealth.healths), 110,646, "white");
