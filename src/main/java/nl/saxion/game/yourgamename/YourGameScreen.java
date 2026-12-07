@@ -1,31 +1,21 @@
 package nl.saxion.game.yourgamename;
 
-import com.badlogic.gdx.Game;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
 import nl.saxion.gameapp.GameApp;
-import nl.saxion.gameapp.screens.GameScreen;
 import nl.saxion.gameapp.screens.ScalableGameScreen;
 
 import java.awt.*;
 
 public class YourGameScreen extends ScalableGameScreen {
-    String randomBoxColor = "violet-500";
-    String randomBackgroundColor = "black";
-    Box centeredBox = new Box();
+health playerhealth = new health();
 
 //   Player 1 health
     Rectangle Healthbar = new Rectangle(100,100);
-    int maxHealth = 100;
-    int health = 100;
-    int healths =100;
-    float maxBarWidth = 100f;
+
 //    player 2 health
     Rectangle Healthbarp2= new Rectangle(100,100);
-    int maxHealthp2=100;
-    int healthp2=100;
-    int healthsp2 =100;
-    float maxBarWidthp2 = 100f;
+
 //    Color for the health bar
     String healthbarcolor= "pink-500";
     private String Deathscreen;
@@ -36,9 +26,7 @@ public class YourGameScreen extends ScalableGameScreen {
 
     @Override
     public void show() {
-        randomBoxColor = getRandomColor();
-        centeredBox.width = 400;
-        centeredBox.height = 400;
+
         Healthbar.height=100;
         Healthbar.width=400;
     }
@@ -48,28 +36,28 @@ public class YourGameScreen extends ScalableGameScreen {
         super.render(delta);
 
 //        Player 1 dmg
-        GameApp.clearScreen(randomBackgroundColor);
+        GameApp.clearScreen();
         if (Gdx.input.isButtonJustPressed(Input.Buttons.LEFT)) {
-            healths -= 10;
-            healths= Math.max(0,healths);
+            playerhealth.healths -= 10;
+            playerhealth.healths= Math.max(0, playerhealth.healths);
         }
 
         if (Gdx.input.isButtonJustPressed(Input.Buttons.LEFT)) {
-            maxBarWidth -= 10;
-            maxBarWidth = Math.max(0f, maxBarWidth);
+            playerhealth.maxBarWidth -= 10;
+            playerhealth.maxBarWidth = Math.max(0f, playerhealth.maxBarWidth);
         }
-        int clampedHealth = Math.max(0, Math.min(health, maxHealth));
-        Healthbar.width = (int) (maxBarWidth * ((float) clampedHealth / maxHealth));
+        int clampedHealth = Math.max(0, Math.min(playerhealth.health, playerhealth.maxHealth));
+        Healthbar.width = (int) (playerhealth.maxBarWidth * ((float) clampedHealth / playerhealth.maxHealth));
 //        player 2 dmg
         if (Gdx.input.isButtonJustPressed(Input.Buttons.RIGHT)) {
-            maxBarWidthp2 -= 10;
-            maxBarWidthp2 = Math.max(0f, maxBarWidthp2);
+            playerhealth.maxBarWidthp2 -= 10;
+            playerhealth.maxBarWidthp2 = Math.max(0f, playerhealth.maxBarWidthp2);
         }
-        clampedHealth = Math.max(0, Math.min(healthp2, maxHealthp2));
-        Healthbarp2.width = (int) (maxBarWidthp2 * ((float) clampedHealth / maxHealthp2));
+        clampedHealth = Math.max(0, Math.min(playerhealth.healthp2, playerhealth.maxHealthp2));
+        Healthbarp2.width = (int) (playerhealth.maxBarWidthp2 * ((float) clampedHealth / playerhealth.maxHealthp2));
         if (Gdx.input.isButtonJustPressed(Input.Buttons.RIGHT)) {
-            healthsp2 -= 10;
-            healthsp2= Math.max(0,healthsp2);
+            playerhealth.healthsp2 -= 10;
+            playerhealth.healthsp2= Math.max(0,playerhealth.healthsp2);
         }
 
 
@@ -78,18 +66,17 @@ public class YourGameScreen extends ScalableGameScreen {
         GameApp.drawRect(75, 600, Healthbar.width, Healthbar.height, healthbarcolor);
         GameApp.endShapeRendering();
         GameApp.startSpriteRendering();
-        GameApp.drawText("default", String.valueOf(healths), 110,646, "white");
+        GameApp.drawText("default", String.valueOf(playerhealth.healths), 110,646, "white");
         GameApp.endSpriteRendering();
 //        Player 2 health position
         GameApp.startShapeRenderingFilled();
         GameApp.drawRect(1100, 600, Healthbarp2.width, Healthbarp2.height, healthbarcolor);
         GameApp.endShapeRendering();
         GameApp.startSpriteRendering();
-        GameApp.drawText("default", String.valueOf(healthsp2), 1140,645, "white");
+        GameApp.drawText("default", String.valueOf(playerhealth.healthsp2), 1140,645, "white");
         GameApp.endSpriteRendering();
-        if (healths == 0 && healthsp2==0){
+        if (playerhealth.healths == 0 && playerhealth.healthsp2==0){
             GameApp.switchScreen("Deathscreen");
-//            GameApp.clearScreen();
         }
     }
 
