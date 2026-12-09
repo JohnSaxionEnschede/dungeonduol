@@ -9,6 +9,7 @@ import java.util.Iterator;
 import java.util.List;
 
 public class Player {
+    //Arrow flight
     public static final class Arrow {
         private float x;
         private final float y;
@@ -39,6 +40,7 @@ public class Player {
         }
     }
 
+    // Jumping, Arrow speed and Gravity
     private static final float SPEED = 260f;
     private static final float ARROW_SPEED = 620f;
     public static final float SPRITE_SIZE = 200f;
@@ -48,6 +50,7 @@ public class Player {
     private static final float SPRITE_FOOT_OFFSET = SPRITE_SIZE * 0.43f;
     private static final float ARROW_HAND_OFFSET_X = SPRITE_SIZE * 0.4f;
 
+    //Cooldown
     String characterType;
     boolean canBlock;
     Cooldown dashCd;
@@ -56,9 +59,12 @@ public class Player {
     Cooldown abilityPiercingShotCd;
     Cooldown abilityArrowRainCd;
 
+
     private final int leftKey;
     private final int rightKey;
     private final int jumpKey;
+    //private final int healingKey;
+    //private final int dashKey
     private final int lightAttackKey;
     private final int heavyAttackKey;
     private final int piercingAttackKey;
@@ -98,6 +104,7 @@ public class Player {
         leftKey = Input.Keys.A;
         rightKey = Input.Keys.D;
         jumpKey = Input.Keys.W;
+       // healingKey = Input.Keys.S;
         lightAttackKey = Input.Keys.SPACE;
         heavyAttackKey = Input.Keys.SHIFT_LEFT;
         piercingAttackKey = Input.Keys.Q;
