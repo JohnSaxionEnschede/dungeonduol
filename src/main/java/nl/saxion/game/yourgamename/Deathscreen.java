@@ -9,7 +9,7 @@ import nl.saxion.gameapp.screens.ScalableGameScreen;
 public class Deathscreen extends ScalableGameScreen{
     String death="you died";
     public Deathscreen () { super(1280, 720);
-
+    GameApp.loadFromBinary("YOU_DIED.png");
     }
 
     @Override
@@ -21,7 +21,7 @@ public class Deathscreen extends ScalableGameScreen{
         super.render(delta);
         GameApp.clearScreen();
         GameApp.startSpriteRendering();
-        GameApp.drawTextCentered("default", "you died, press r to try again, escape to return to menu and q to quit", 640,360, "white");
+        GameApp.drawSpritesheetFrameCentered("YOU_DIED",50,50,1f,1f);
         GameApp.endSpriteRendering();
 
         if (GameApp.isKeyJustPressed(Input.Keys.R)) {
