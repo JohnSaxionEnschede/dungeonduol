@@ -50,31 +50,38 @@ public class Player {
     private static final float SPRITE_FOOT_OFFSET = SPRITE_SIZE * 0.43f;
     private static final float ARROW_HAND_OFFSET_X = SPRITE_SIZE * 0.4f;
 
-    //Cooldown
+    // Cooldown
     String characterType;
     boolean canBlock;
+    Cooldown blockCd;
+    Cooldown lightAttackCd;
+    Cooldown heavyAttackCd;
     Cooldown dashCd;
-    Cooldown abilityFlameSwordCd;
-    Cooldown abilityShieldBashCd;
-    Cooldown abilityPiercingShotCd;
-    Cooldown abilityArrowRainCd;
+    Cooldown ability1Cd;
+    Cooldown ability2Cd;
 
+    // Lijsten
+    private final List<Cooldown> cooldownLijst = new ArrayList<>();
+    private final List<Arrow> arrows = new ArrayList<>();
+    private final ArcherAnimator animator = new ArcherAnimator();
 
+    // Keys
     private final int leftKey;
     private final int rightKey;
     private final int jumpKey;
-    //private final int healingKey;
-    //private final int dashKey
+    private final int healingKey;
+    //private final int dashKey;
+    //private final int blockKey;
     private final int lightAttackKey;
     private final int heavyAttackKey;
     private final int piercingAttackKey;
+    //private final int ability1Key;
+    //private final int ability2Key;
     private final int hurtKey;
     private final int deathKey;
     private final int respawnKey;
     private final float spawnX;
     private final boolean mouseAttacks;
-    private final List<Arrow> arrows = new ArrayList<>();
-    private final ArcherAnimator animator = new ArcherAnimator();
 
     private float x;
     private float y;
@@ -84,49 +91,26 @@ public class Player {
     private boolean facingLeft;
     private int health = MAX_HEALTH;
 
-    public Player(String characterType) {
-        this.characterType = characterType;
 
-        if (characterType.equals("knight")) {
-            canBlock = true;
-            dashCd = new Cooldown(2f);
-            abilityFlameSwordCd = new Cooldown(5f);
-            abilityShieldBashCd = new Cooldown(5f);
-        } else if (characterType.equals("archer")) {
-            canBlock = false;
-            dashCd = new Cooldown(0.8f);
-            abilityPiercingShotCd = new Cooldown(4f);
-            abilityArrowRainCd = new Cooldown(4f);
-        } else {
-            throw new IllegalArgumentException("Unknown character type: " + characterType);
-        }
-
-        leftKey = Input.Keys.A;
-        rightKey = Input.Keys.D;
-        jumpKey = Input.Keys.W;
-       // healingKey = Input.Keys.S;
-        lightAttackKey = Input.Keys.SPACE;
-        heavyAttackKey = Input.Keys.SHIFT_LEFT;
-        piercingAttackKey = Input.Keys.Q;
-        hurtKey = Input.Keys.H;
-        deathKey = Input.Keys.X;
-        respawnKey = Input.Keys.R;
-        spawnX = 120f;
-        mouseAttacks = true;
-    }
-
-    public Player(float spawnX, int leftKey, int rightKey, int jumpKey,
+    public Player(CharacterStats stats, float spawnX, int leftKey, int rightKey, int jumpKey, int healingKey,
                   int lightAttackKey, int heavyAttackKey, int piercingAttackKey,
                   int hurtKey, int deathKey, int respawnKey, boolean mouseAttacks) {
-        this.characterType = "archer";
-        this.canBlock = false;
-        this.dashCd = new Cooldown(0.8f);
-        this.abilityPiercingShotCd = new Cooldown(4f);
-        this.abilityArrowRainCd = new Cooldown(4f);
+        this.characterType = stats.characterType;
+        this.canBlock = stats.canBlock;
+        this.blockCd = createCooldown(stats.blockCd);
+        this.dashCd = createCooldown(stats.dashCd);
+        this.lightAttackCd = createCooldown(stats.lightAttackCd);
+        this.heavyAttackCd = createCooldown(stats.heavyAttackCd);
+        this.ability1Cd = createCooldown(stats.ability1Cooldown);
+        this.ability2Cd = createCooldown(stats.ability2Cooldown);
+
+
+        // Place and Keys
         this.spawnX = spawnX;
         this.leftKey = leftKey;
         this.rightKey = rightKey;
         this.jumpKey = jumpKey;
+        this.healingKey = healingKey;
         this.lightAttackKey = lightAttackKey;
         this.heavyAttackKey = heavyAttackKey;
         this.piercingAttackKey = piercingAttackKey;
@@ -134,6 +118,12 @@ public class Player {
         this.deathKey = deathKey;
         this.respawnKey = respawnKey;
         this.mouseAttacks = mouseAttacks;
+    }
+
+    private Cooldown createCooldown(float duration) {
+        Cooldown cd = new Cooldown(duration);
+        cooldownLijst.add(cd);
+        return cd;
     }
 
     public void reset(float groundY) {
@@ -145,8 +135,8 @@ public class Player {
         facingLeft = false;
         health = MAX_HEALTH;
         arrows.clear();
-        if (abilityPiercingShotCd != null) {
-            abilityPiercingShotCd.reset();
+        for (Cooldown cd : cooldownLijst) {
+            cd.reset();
         }
         animator.setState(ArcherAnimator.State.IDLE);
     }
@@ -169,9 +159,10 @@ public class Player {
 
     public void update(float delta, float groundY, float platformX, float platformY,
                        float platformWidth, float levelWidth) {
-        if (abilityPiercingShotCd != null) {
-            abilityPiercingShotCd.update(delta);
+        for (Cooldown cd : cooldownLijst) {
+            cd.update(delta);
         }
+
 
         if (animator.isState(ArcherAnimator.State.DEATH)) {
             if (health > 0 && GameApp.isKeyJustPressed(respawnKey)) {
@@ -191,21 +182,22 @@ public class Player {
                 || animator.isState(ArcherAnimator.State.WALKING);
         if (GameApp.isKeyJustPressed(hurtKey)) {
             takeDamage(10);
-        } else if (canStartAttack && GameApp.isKeyJustPressed(piercingAttackKey)
-                && abilityPiercingShotCd != null && abilityPiercingShotCd.isReady()) {
+        } else if (canStartAttack && GameApp.isKeyJustPressed(piercingAttackKey) && ability1Cd.isReady()) {
             animator.setState(ArcherAnimator.State.ABILITY_1);
             nextArrowSpeed = ARROW_SPEED * 1.5f;
             nextArrowPiercing = true;
-            abilityPiercingShotCd.start();
-        } else if (canStartAttack && GameApp.isKeyJustPressed(heavyAttackKey)) {
+            ability1Cd.start();
+        } else if (canStartAttack && GameApp.isKeyJustPressed(heavyAttackKey) && heavyAttackCd.isReady()) {
             animator.setState(ArcherAnimator.State.HEAVY_ATTACK);
             nextArrowSpeed = ARROW_SPEED * 1.25f;
             nextArrowPiercing = false;
-        } else if (canStartAttack && (GameApp.isKeyJustPressed(lightAttackKey)
+            heavyAttackCd.start();
+        } else if (canStartAttack && lightAttackCd.isReady() && (GameApp.isKeyJustPressed(lightAttackKey)
                 || (mouseAttacks && GameApp.isButtonJustPressed(Input.Buttons.LEFT)))) {
             animator.setState(ArcherAnimator.State.LIGHT_ATTACK);
             nextArrowSpeed = ARROW_SPEED;
             nextArrowPiercing = false;
+            lightAttackCd.start();
         }
 
         float moveX = 0f;
