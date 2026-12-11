@@ -27,6 +27,10 @@ public class MainMenuScreen extends ScalableGameScreen {
             GameApp.addScreen("YourGameScreen", new YourGameScreen());
             GameApp.switchScreen("YourGameScreen");
         }
+//        if (GameApp.isKeyJustPressed(Input.Keys.ENTER)){
+//            GameApp.addScreen("Deathscreen",new Deathscreen());
+//            GameApp.switchScreen("Deathscreen");
+//        }
 
 
         // Render the main menu

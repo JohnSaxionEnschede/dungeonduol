@@ -10,7 +10,7 @@ public class Main {
         // Add screens
         GameApp.addScreen("MainMenuScreen", new MainMenuScreen());
         GameApp.addScreen("YourGameScreen", new YourGameScreen());
-        GameApp.addScreen("Deathscreen", new Deathscreen());
+        GameApp.addScreen("DeathScreen", new Deathscreen());
         // Start game loop and show main menu screen hello there
         // test comment
         //hoi
