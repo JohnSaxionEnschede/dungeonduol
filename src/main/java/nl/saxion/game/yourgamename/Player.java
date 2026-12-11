@@ -98,7 +98,8 @@ public class Player {
     private float dashDirection;
 
 
-    public Player(CharacterStats stats, float spawnX, int leftKey, int rightKey, int jumpKey, int healingKey, int dashKey, int blockKey,
+    public Player(CharacterStats stats, float spawnX, int leftKey, int rightKey, int jumpKey,
+                  int healingKey, int dashKey, int blockKey,
                   int lightAttackKey, int heavyAttackKey, int ability1Key, int ability2Key,
                   int hurtKey, int deathKey, int respawnKey, boolean mouseAttacks) {
         this.characterType = stats.characterType;
@@ -157,6 +158,9 @@ public class Player {
         if (damage <= 0 || health <= 0) {
             return;
         }
+        if (isBlocking) {
+            return;
+        }
         health = Math.max(0, health - damage);
         animator.setState(health == 0 ? ArcherAnimator.State.DEATH : ArcherAnimator.State.HURT);
     }
@@ -167,6 +171,9 @@ public class Player {
 
     public int getMaxHealth() {
         return MAX_HEALTH;
+    }
+    public boolean isBlocking() {
+        return isBlocking;
     }
 
     public void update(float delta, float groundY, float platformX, float platformY,
@@ -200,15 +207,17 @@ public class Player {
             isBlocking = false;
         }
 
-        boolean canStartAttack = animator.isState(ArcherAnimator.State.IDLE)
+        boolean canStartAttack = !isBlocking
+                && (animator.isState(ArcherAnimator.State.IDLE))
                 || animator.isState(ArcherAnimator.State.WALKING);
         if (GameApp.isKeyJustPressed(hurtKey)) {
             takeDamage(10);
         } else if (canStartAttack && GameApp.isKeyJustPressed(ability1Key) && ability1Cd.isReady()) {
-            animator.setState(ArcherAnimator.State.ABILITY_1);
-            nextArrowSpeed = ARROW_SPEED * 1.5f;
-            nextArrowPiercing = true;
             ability1Cd.start();
+            useAbility1();
+        } else if (canStartAttack && GameApp.isKeyJustPressed(ability2Key) && ability2Cd.isReady()) {
+            ability2Cd.start();
+            useAbility2();
         } else if (canStartAttack && GameApp.isKeyJustPressed(heavyAttackKey) && heavyAttackCd.isReady()) {
             animator.setState(ArcherAnimator.State.HEAVY_ATTACK);
             nextArrowSpeed = ARROW_SPEED * 1.25f;
@@ -269,6 +278,28 @@ public class Player {
             animator.setState(moveX != 0f ? ArcherAnimator.State.WALKING : ArcherAnimator.State.IDLE);
         }
         releaseArrowIfReady(animator.update(delta));
+    }
+
+    private void useAbility1() {
+        if (characterType.equals("archer")) {
+            //Piercing shot
+            animator.setState(ArcherAnimator.State.ABILITY_1);
+            nextArrowSpeed = ARROW_SPEED * 1.5f;
+            nextArrowPiercing = true;
+        } else if (characterType.equals("knight")) {
+            // flame sword
+            System.out.println("flame sword!");
+        }
+    }
+
+    private void useAbility2() {
+        if (characterType.equals("archer")) {
+            //arrow rain
+            System.out.println("Arrow rain!");
+        } else if (characterType.equals("knight")) {
+            // shield bash
+            System.out.println("shield bash");
+        }
     }
 
     public void updateArrows(float delta, float levelWidth) {
