@@ -71,7 +71,7 @@ public class YourGameScreen extends ScalableGameScreen {
 
         if (player1.getHealth() == 0 && player2.getHealth() == 0
                 && player1.isDeathAnimationFinished() && player2.isDeathAnimationFinished()) {
-            GameApp.switchScreen("Deathscreen");
+            GameApp.switchScreen("DeathScreen");
             return;
         }
 
