@@ -23,7 +23,7 @@ public class CharacterStats {
             ability2Cooldown = 5f;
         } else if (characterType.equals("archer")) {
             canBlock = false;
-            dashCd = 0.8f;
+            dashCd = 2f;
             lightAttackCd = 1f;
             heavyAttackCd = 1.5f;
             ability1Cooldown = 4f;

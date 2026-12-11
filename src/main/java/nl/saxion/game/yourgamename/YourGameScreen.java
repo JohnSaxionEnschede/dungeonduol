@@ -17,13 +17,13 @@ public class YourGameScreen extends ScalableGameScreen {
     private static final float HEALTH_BAR_MARGIN = 35f;
 
     private final Player player1 = new Player(
-            new CharacterStats("archer"), 120f, Input.Keys.A, Input.Keys.D, Input.Keys.W, Input.Keys.S,
-            Input.Keys.SPACE, Input.Keys.SHIFT_LEFT, Input.Keys.Q,
+            new CharacterStats("archer"), 120f, Input.Keys.A, Input.Keys.D, Input.Keys.W, Input.Keys.Q, Input.Keys.SHIFT_LEFT, Input.Keys.S,
+            Input.Keys.SPACE, Input.Keys.B, Input.Keys.C, Input.Keys.V,
             Input.Keys.H, Input.Keys.X, Input.Keys.R, true
     );
     private final Player player2 = new Player(
-            new CharacterStats("archer"), 660f, Input.Keys.LEFT, Input.Keys.RIGHT, Input.Keys.UP, Input.Keys.DOWN,
-            Input.Keys.J, Input.Keys.K, Input.Keys.L,
+            new CharacterStats("archer"), 660f, Input.Keys.LEFT, Input.Keys.RIGHT, Input.Keys.UP, Input.Keys.NUMPAD_DOT, Input.Keys.NUMPAD_ENTER, Input.Keys.DOWN,
+            Input.Keys.NUM_1, Input.Keys.NUM_2, Input.Keys.NUM_3, Input.Keys.NUM_6,
             Input.Keys.U, Input.Keys.I, Input.Keys.O, false
     );
     private final PauseMenu pauseMenu = new PauseMenu();

@@ -40,7 +40,9 @@ public class Player {
         }
     }
 
-    // Jumping, Arrow speed and Gravity
+    // Jumping, Running, Dashing and Arrow speed + Gravity
+    private static final float DASH_SPEED = 900f;
+    private static final float DASH_DURATION = 0.15f;
     private static final float SPEED = 260f;
     private static final float ARROW_SPEED = 620f;
     public static final float SPRITE_SIZE = 200f;
@@ -70,13 +72,12 @@ public class Player {
     private final int rightKey;
     private final int jumpKey;
     private final int healingKey;
-    //private final int dashKey;
-    //private final int blockKey;
+    private final int dashKey;
+    private final int blockKey;
     private final int lightAttackKey;
     private final int heavyAttackKey;
-    private final int piercingAttackKey;
-    //private final int ability1Key;
-    //private final int ability2Key;
+    private final int ability1Key;
+    private final int ability2Key;
     private final int hurtKey;
     private final int deathKey;
     private final int respawnKey;
@@ -90,10 +91,15 @@ public class Player {
     private boolean nextArrowPiercing;
     private boolean facingLeft;
     private int health = MAX_HEALTH;
+    private boolean isBlocking;
+
+    //Dash
+    private float dashTimeLeft = 0f;
+    private float dashDirection;
 
 
-    public Player(CharacterStats stats, float spawnX, int leftKey, int rightKey, int jumpKey, int healingKey,
-                  int lightAttackKey, int heavyAttackKey, int piercingAttackKey,
+    public Player(CharacterStats stats, float spawnX, int leftKey, int rightKey, int jumpKey, int healingKey, int dashKey, int blockKey,
+                  int lightAttackKey, int heavyAttackKey, int ability1Key, int ability2Key,
                   int hurtKey, int deathKey, int respawnKey, boolean mouseAttacks) {
         this.characterType = stats.characterType;
         this.canBlock = stats.canBlock;
@@ -111,9 +117,12 @@ public class Player {
         this.rightKey = rightKey;
         this.jumpKey = jumpKey;
         this.healingKey = healingKey;
+        this.dashKey = dashKey;
+        this.blockKey = blockKey;
         this.lightAttackKey = lightAttackKey;
         this.heavyAttackKey = heavyAttackKey;
-        this.piercingAttackKey = piercingAttackKey;
+        this.ability1Key = ability1Key;
+        this.ability2Key = ability2Key;
         this.hurtKey = hurtKey;
         this.deathKey = deathKey;
         this.respawnKey = respawnKey;
@@ -130,11 +139,14 @@ public class Player {
         x = spawnX;
         y = groundY + SPRITE_SIZE / 2f;
         verticalVelocity = 0f;
+        dashTimeLeft = 0f;
         nextArrowSpeed = ARROW_SPEED;
         nextArrowPiercing = false;
         facingLeft = false;
+        isBlocking = false;
         health = MAX_HEALTH;
         arrows.clear();
+        // cooldownlijst updater
         for (Cooldown cd : cooldownLijst) {
             cd.reset();
         }
@@ -178,11 +190,21 @@ public class Player {
             return;
         }
 
+        boolean wantsToBlock = canBlock && GameApp.isKeyPressed(blockKey);
+        if (wantsToBlock && blockCd.isReady()) {
+            isBlocking = true;
+        } else {
+            if (isBlocking) {
+                blockCd.start();
+            }
+            isBlocking = false;
+        }
+
         boolean canStartAttack = animator.isState(ArcherAnimator.State.IDLE)
                 || animator.isState(ArcherAnimator.State.WALKING);
         if (GameApp.isKeyJustPressed(hurtKey)) {
             takeDamage(10);
-        } else if (canStartAttack && GameApp.isKeyJustPressed(piercingAttackKey) && ability1Cd.isReady()) {
+        } else if (canStartAttack && GameApp.isKeyJustPressed(ability1Key) && ability1Cd.isReady()) {
             animator.setState(ArcherAnimator.State.ABILITY_1);
             nextArrowSpeed = ARROW_SPEED * 1.5f;
             nextArrowPiercing = true;
@@ -198,6 +220,11 @@ public class Player {
             nextArrowSpeed = ARROW_SPEED;
             nextArrowPiercing = false;
             lightAttackCd.start();
+        } else if (canStartAttack && GameApp.isKeyJustPressed(dashKey) && dashCd.isReady() && dashTimeLeft <= 0f) {
+            //animator.setState((ArcherAnimator.State.DASH));
+            dashTimeLeft = DASH_DURATION;
+            dashDirection = facingLeft ? -1f : 1f; // voorwaarde ? waarde_als_waar : waarde_als_onwaar (if-else statement)
+            dashCd.start();
         }
 
         float moveX = 0f;
@@ -214,7 +241,11 @@ public class Player {
             verticalVelocity = JUMP_SPEED;
         }
 
-        if (moveX != 0f) {
+
+        if (dashTimeLeft > 0f) {
+            x += dashDirection * DASH_SPEED * delta;
+            dashTimeLeft -= delta;
+        } else if (moveX != 0f) {
             x += moveX * SPEED * delta;
             facingLeft = moveX < 0f;
         }
