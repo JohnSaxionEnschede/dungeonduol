@@ -66,6 +66,7 @@ public class Player {
     private final List<Cooldown> cooldownLijst = new ArrayList<>();
     private final List<Arrow> arrows = new ArrayList<>();
     private final ArcherAnimator animator = new ArcherAnimator();
+    //private final CharacterAnimator animator;
 
     // Keys
     private final int leftKey;
@@ -208,8 +209,8 @@ public class Player {
         }
 
         boolean canStartAttack = !isBlocking
-                && (animator.isState(ArcherAnimator.State.IDLE))
-                || animator.isState(ArcherAnimator.State.WALKING);
+                && (animator.isState(ArcherAnimator.State.IDLE)
+                || animator.isState(ArcherAnimator.State.WALKING));
         if (GameApp.isKeyJustPressed(hurtKey)) {
             takeDamage(10);
         } else if (canStartAttack && GameApp.isKeyJustPressed(ability1Key) && ability1Cd.isReady()) {
@@ -230,7 +231,7 @@ public class Player {
             nextArrowPiercing = false;
             lightAttackCd.start();
         } else if (canStartAttack && GameApp.isKeyJustPressed(dashKey) && dashCd.isReady() && dashTimeLeft <= 0f) {
-            //animator.setState((ArcherAnimator.State.DASH));
+            //animator.setState((CharacterAnimator.State.DASH));
             dashTimeLeft = DASH_DURATION;
             dashDirection = facingLeft ? -1f : 1f; // voorwaarde ? waarde_als_waar : waarde_als_onwaar (if-else statement)
             dashCd.start();
