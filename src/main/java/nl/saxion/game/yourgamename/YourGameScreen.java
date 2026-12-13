@@ -17,7 +17,7 @@ public class YourGameScreen extends ScalableGameScreen {
     private static final float HEALTH_BAR_MARGIN = 35f;
 
     private final Player player1 = new Player(
-            new CharacterStats("archer"), 120f, Input.Keys.A, Input.Keys.D, Input.Keys.W,
+            new CharacterStats("knight"), 120f, Input.Keys.A, Input.Keys.D, Input.Keys.W,
             Input.Keys.Q, Input.Keys.SHIFT_LEFT, Input.Keys.S,
             Input.Keys.SPACE, Input.Keys.B, Input.Keys.C, Input.Keys.V,
             Input.Keys.H, Input.Keys.X, Input.Keys.R, true
@@ -59,7 +59,7 @@ public class YourGameScreen extends ScalableGameScreen {
         GameApp.addSpriteSheet("knightHeavyAttack", "sprites.knight/Knight_Attack02.png", 100, 100);
         GameApp.addSpriteSheet("knightAbility1", "sprites.knight/Knight_Attack03.png", 100, 100);
         GameApp.addSpriteSheet("knightAbility2", "sprites.knight/Knight_Shield_Bash.png", 100, 100);
-        GameApp.addSpriteSheet("knightDash", "sprites.knight/Knight_Dash", 100, 100);
+        GameApp.addSpriteSheet("knightDash", "sprites.knight/Knight_Dash.png", 100, 100);
         GameApp.addSpriteSheet("knightBlock", "sprites.knight/Knight_Block.png", 100, 100);
         GameApp.addSpriteSheet("knightHurt", "sprites.knight/Knight_Hurt.png", 100, 100);
         GameApp.addSpriteSheet("knightDeath", "sprites.knight/Knight_Death.png", 100, 100);

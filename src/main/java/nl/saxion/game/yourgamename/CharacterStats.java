@@ -17,7 +17,7 @@ public class CharacterStats {
             canBlock = true;
             blockCd = 1f;
             dashCd = 1.5f;
-            lightAttackCd = 1.5f;
+            lightAttackCd = 1f;
             heavyAttackCd = 1.5f;
             ability1Cooldown = 5f;
             ability2Cooldown = 5f;

@@ -43,6 +43,8 @@ public class Player {
     // Jumping, Running, Dashing and Arrow speed + Gravity
     private static final float DASH_SPEED = 900f;
     private static final float DASH_DURATION = 0.15f;
+    private static final float BASH_SPEED = 500f;
+    private static final float BASH_DURATION = 0.2f;
     private static final float SPEED = 260f;
     private static final float ARROW_SPEED = 620f;
     public static final float SPRITE_SIZE = 200f;
@@ -93,9 +95,12 @@ public class Player {
     private int health = MAX_HEALTH;
     private boolean isBlocking;
 
-    //Dash
+    //Dash & Bash
     private float dashTimeLeft = 0f;
     private float dashDirection;
+    private float dashSpeed = DASH_SPEED;
+    private float stunTimeLeft = 0.5f;
+    private float knockbackVelocityX = 1f;
 
 
     public Player(CharacterStats stats, float spawnX, int leftKey, int rightKey, int jumpKey,
@@ -237,10 +242,16 @@ public class Player {
             nextArrowPiercing = false;
             lightAttackCd.start();
         } else if (canStartAttack && GameApp.isKeyJustPressed(dashKey) && dashCd.isReady() && dashTimeLeft <= 0f) {
-            //animator.setState((CharacterAnimator.State.DASH));
+            dashSpeed = DASH_SPEED;
+            animator.setState(CharacterAnimator.State.DASH);
             dashTimeLeft = DASH_DURATION;
             dashDirection = facingLeft ? -1f : 1f; // voorwaarde ? waarde_als_waar : waarde_als_onwaar (if-else statement)
             dashCd.start();
+        } else if (stunTimeLeft > 0) { // knockback
+            animator.setState(CharacterAnimator.State.HURT);
+            x += knockbackVelocityX * delta;
+        } else if (canStartAttack && stunTimeLeft <= 0f) {
+            animator.setState(CharacterAnimator.State.IDLE);
         }
 
         float moveX = 0f;
@@ -259,7 +270,7 @@ public class Player {
 
 
         if (dashTimeLeft > 0f) {
-            x += dashDirection * DASH_SPEED * delta;
+            x += dashDirection * dashSpeed * delta;
             dashTimeLeft -= delta;
         } else if (moveX != 0f) {
             x += moveX * SPEED * delta;
@@ -295,7 +306,7 @@ public class Player {
             nextArrowPiercing = true;
         } else if (characterType.equals("knight")) {
             // flame sword
-            System.out.println("flame sword!");
+            animator.setState((CharacterAnimator.State.ABILITY_1));
         }
     }
 
@@ -305,8 +316,17 @@ public class Player {
             System.out.println("Arrow rain!");
         } else if (characterType.equals("knight")) {
             // shield bash
-            System.out.println("shield bash");
+            animator.setState(CharacterAnimator.State.ABILITY_2);
+            dashSpeed = BASH_SPEED;
+            dashTimeLeft = BASH_DURATION;
+            dashDirection = facingLeft ? -1f : 1f;
         }
+    }
+
+    public void applyKnockback(float direction, float force, float stunTime) {
+        knockbackVelocityX = direction * force;
+        stunTimeLeft = stunTime;
+        animator.setState((CharacterAnimator.State.HURT));
     }
 
     public void updateArrows(float delta, float levelWidth) {

@@ -30,7 +30,7 @@ public class CharacterAnimator {
             addClip(State.LIGHT_ATTACK, new AnimationClip("knightLightAttack", 7, 0.075f, false, AnimationClip.NO_RELEASE, "Light attack"));
             addClip(State.HEAVY_ATTACK, new AnimationClip("knightHeavyAttack", 10, 0.09f, false, AnimationClip.NO_RELEASE, "Heavy attack"));
             addClip(State.BLOCK, new AnimationClip("knightBlock", 4, 0.1f, false, AnimationClip.NO_RELEASE, "Block"));
-            addClip(State.DASH, new AnimationClip("knightDash", 8, 0.04f, false, AnimationClip.NO_RELEASE, "Dash"));
+            addClip(State.DASH, new AnimationClip("knightDash", 8, 0.03f, false, AnimationClip.NO_RELEASE, "Dash"));
             addClip(State.HURT, new AnimationClip("knightHurt", 4, 0.12f, false, AnimationClip.NO_RELEASE, "Hurt"));
             addClip(State.DEATH, new AnimationClip("knightDeath", 4, 0.18f, false, AnimationClip.NO_RELEASE, "Death"));
             addClip(State.ABILITY_1, new AnimationClip("knightAbility1", 11, 0.075f, false, AnimationClip.NO_RELEASE, "Ability 1 - Flame sword"));
