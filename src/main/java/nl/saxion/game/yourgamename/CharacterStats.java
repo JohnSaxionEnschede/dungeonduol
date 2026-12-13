@@ -15,7 +15,7 @@ public class CharacterStats {
 
         if (characterType.equals("knight")) {
             canBlock = true;
-            blockCd = 1f;
+            blockCd = 2f;
             dashCd = 1.5f;
             lightAttackCd = 1f;
             heavyAttackCd = 1.5f;

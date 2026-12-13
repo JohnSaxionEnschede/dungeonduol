@@ -53,6 +53,8 @@ public class Player {
     private static final float JUMP_SPEED = 700f;
     private static final float SPRITE_FOOT_OFFSET = SPRITE_SIZE * 0.43f;
     private static final float ARROW_HAND_OFFSET_X = SPRITE_SIZE * 0.4f;
+    private static final float MAX_BLOCK_TIME = 3f;
+    private static final float BLOCK_SPEED_FACTOR = 0.4f;
 
     // Cooldown
     String characterType;
@@ -99,8 +101,10 @@ public class Player {
     private float dashTimeLeft = 0f;
     private float dashDirection;
     private float dashSpeed = DASH_SPEED;
-    private float stunTimeLeft = 0.5f;
-    private float knockbackVelocityX = 1f;
+    private float stunTimeLeft = 0f;
+    private float stunDuration = 0.5f;
+    private float knockbackVelocityX = 0f;
+    private float blockHeldTime = 0f;
 
 
     public Player(CharacterStats stats, float spawnX, int leftKey, int rightKey, int jumpKey,
@@ -158,6 +162,11 @@ public class Player {
             cd.reset();
         }
         animator.setState(CharacterAnimator.State.IDLE);
+
+        stunTimeLeft = 0f;
+        stunDuration = 0.5f;
+        knockbackVelocityX = 0f;
+        blockHeldTime = 0f;
     }
 
     public void takeDamage(int damage) {
@@ -203,14 +212,26 @@ public class Player {
             return;
         }
 
-        boolean wantsToBlock = canBlock && GameApp.isKeyPressed(blockKey);
+        // Stun en knockback
+        boolean stunned = stunTimeLeft > 0f;
+        if (stunned) {
+            float fade = stunTimeLeft / stunDuration;
+            x += knockbackVelocityX * fade * delta;
+            stunTimeLeft -= delta;
+        }
+
+        // Block, niet tijdens stun en max 3 sec
+        boolean wantsToBlock = canBlock && !stunned
+                && GameApp.isKeyPressed(blockKey) && blockHeldTime < MAX_BLOCK_TIME;
         if (wantsToBlock && blockCd.isReady()) {
             isBlocking = true;
+            blockHeldTime += delta;
         } else {
             if (isBlocking) {
                 blockCd.start();
             }
             isBlocking = false;
+            blockHeldTime = 0f;
         }
 
         if (isBlocking) {
@@ -219,7 +240,7 @@ public class Player {
             animator.setState(CharacterAnimator.State.IDLE);
         }
 
-        boolean canStartAttack = !isBlocking
+        boolean canStartAttack = !isBlocking && !stunned
                 && (animator.isState(CharacterAnimator.State.IDLE)
                 || animator.isState(CharacterAnimator.State.WALKING));
         if (GameApp.isKeyJustPressed(hurtKey)) {
@@ -247,24 +268,26 @@ public class Player {
             dashTimeLeft = DASH_DURATION;
             dashDirection = facingLeft ? -1f : 1f; // voorwaarde ? waarde_als_waar : waarde_als_onwaar (if-else statement)
             dashCd.start();
-        } else if (stunTimeLeft > 0) { // knockback
-            animator.setState(CharacterAnimator.State.HURT);
-            x += knockbackVelocityX * delta;
-        } else if (canStartAttack && stunTimeLeft <= 0f) {
-            animator.setState(CharacterAnimator.State.IDLE);
+        }
+
+        // knockback
+        if (GameApp.isKeyJustPressed(Input.Keys.H)) {
+            applyKnockback(1f, 400f, 0.5f);
         }
 
         float moveX = 0f;
-        if (GameApp.isKeyPressed(leftKey)) {
-            moveX -= 1f;
-        }
-        if (GameApp.isKeyPressed(rightKey)) {
-            moveX += 1f;
+        if (!stunned) {
+            if (GameApp.isKeyPressed(leftKey)) {
+                moveX -= 1f;
+            }
+            if (GameApp.isKeyPressed(rightKey)) {
+                moveX += 1f;
+            }
         }
 
         float feetY = y - SPRITE_SIZE / 2f;
         boolean grounded = feetY <= groundY || isStandingOnPlatform(feetY, platformX, platformY, platformWidth);
-        if (grounded && GameApp.isKeyJustPressed(jumpKey)) {
+        if (grounded && !stunned && GameApp.isKeyJustPressed(jumpKey)) {
             verticalVelocity = JUMP_SPEED;
         }
 
@@ -273,6 +296,7 @@ public class Player {
             x += dashDirection * dashSpeed * delta;
             dashTimeLeft -= delta;
         } else if (moveX != 0f) {
+            float speed = isBlocking ? SPEED * BLOCK_SPEED_FACTOR : SPEED;
             x += moveX * SPEED * delta;
             facingLeft = moveX < 0f;
         }
@@ -323,9 +347,15 @@ public class Player {
         }
     }
 
+
     public void applyKnockback(float direction, float force, float stunTime) {
+        if (health <= 0) {
+            return;
+        }
         knockbackVelocityX = direction * force;
         stunTimeLeft = stunTime;
+        stunDuration = stunTime;
+        dashTimeLeft = 0f;
         animator.setState((CharacterAnimator.State.HURT));
     }
 
