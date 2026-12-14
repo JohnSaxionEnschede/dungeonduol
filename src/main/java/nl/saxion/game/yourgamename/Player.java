@@ -274,7 +274,7 @@ public class Player {
         }
 
         // knockback
-        if (GameApp.isKeyJustPressed(Input.Keys.H)) {
+        if (GameApp.isKeyJustPressed(Input.Keys.K)) {
             applyKnockback(1f, 400f, 0.5f);
         }
 
