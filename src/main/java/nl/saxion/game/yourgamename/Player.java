@@ -15,12 +15,15 @@ public class Player {
         private final float y;
         private final float velocityX;
         private final boolean piercing;
+        private int hitsLeft;
+        private final List<Object> alreadyHit = new ArrayList<>();
 
         private Arrow(float x, float y, float velocityX, boolean piercing) {
             this.x = x;
             this.y = y;
             this.velocityX = velocityX;
             this.piercing = piercing;
+            this.hitsLeft = piercing ? 2 : 1; // piercing 2 enemies, anders 1
         }
 
         public float getX() {
@@ -37,6 +40,17 @@ public class Player {
 
         public boolean isPiercing() {
             return piercing;
+        }
+
+        public boolean hasHit(Object target) {
+            return alreadyHit.contains(target);
+        }
+
+        // geeft true terug als de pijl op is en weg moet
+        public boolean registerHit(Object target) {
+            alreadyHit.add(target);
+            hitsLeft--;
+            return hitsLeft <= 0;
         }
     }
 
@@ -95,8 +109,6 @@ public class Player {
     private float verticalVelocity;
     private float nextArrowSpeed = ARROW_SPEED;
     private boolean nextArrowPiercing;
-    private static final int MAX_PIERCE_SHOTS = 2;
-    private int pierceShotsLeft = MAX_PIERCE_SHOTS;
     private boolean facingLeft;
     private int health = MAX_HEALTH;
     private boolean isBlocking;
@@ -152,13 +164,6 @@ public class Player {
         Cooldown cd = new Cooldown(duration);
         cooldownLijst.add(cd);
         return cd;
-    }
-
-    private boolean canUseAbility1() {
-        if (characterType.equals("archer")) {
-            return pierceShotsLeft > 0;
-        }
-        return true;
     }
 
     public void reset(float groundY) {

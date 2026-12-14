@@ -71,6 +71,10 @@ public class YourGameScreen extends ScalableGameScreen {
         GameApp.addSpriteSheet("knightHurt", "sprites.knight/Knight_Hurt.png", 100, 100);
         GameApp.addSpriteSheet("knightDeath", "sprites.knight/Knight_Death.png", 100, 100);
 
+        // healing
+        GameApp.addSpriteSheet("healPotion", "sprites.effects/Healing_Potion.png", 100, 100);
+        GameApp.addSpriteSheet("healGlow", "sprites.effects/Priest_Heal_effect.png", 100, 100);
+
         GameApp.addSpriteSheet("greatswordSkeletonIdle",
                 "sprites/greatsword-skeleton/Greatsword_Skeleton_Idle.png", 100, 100);
         GameApp.addSpriteSheet("greatswordSkeletonWalk",
@@ -103,6 +107,12 @@ public class YourGameScreen extends ScalableGameScreen {
         if (!pauseMenu.isPaused() && pauseMenu.getOverlayAlpha() <= 0.01f) {
             updatePlayer(player1, delta);
             updatePlayer(player2, delta);
+            if (player1.consumeHealRequest()) {
+                player2.receiveHeal(Player.HEAL_AMOUNT);
+            }
+            if (player2.consumeHealRequest()) {
+                player1.receiveHeal(Player.HEAL_AMOUNT);
+            }
             greatswordSkeleton.update(delta, GROUND_Y, player1, player2);
             handleSkeletonArrowHits();
         } else {
@@ -149,11 +159,14 @@ public class YourGameScreen extends ScalableGameScreen {
                         greatswordSkeleton.getX() < player.getX() ? -1f : 1f);
             }
             for (Player.Arrow arrow : new ArrayList<>(player.getArrows())) {
-                if (Math.abs(arrow.getX() - greatswordSkeleton.getX()) <= 55f
+                if (!arrow.hasHit(greatswordSkeleton)
+                        && Math.abs(arrow.getX() - greatswordSkeleton.getX()) <= 55f
                         && Math.abs(arrow.getY() - greatswordSkeleton.getSpriteY(GROUND_Y)) <= 45f) {
                     greatswordSkeleton.takeDamage(arrow.isPiercing() ? 25 : 15,
                             Math.signum(arrow.getVelocityX()));
-                    player.consumeArrow(arrow);
+                    if (arrow.registerHit(greatswordSkeleton)) {
+                        player.consumeArrow(arrow);
+                    }
                 }
             }
         }
@@ -262,6 +275,16 @@ public class YourGameScreen extends ScalableGameScreen {
                     false
             );
         }
+        if (player.hasHealEffect()) {
+            GameApp.drawSpritesheetFrameCentered("healPotion", 0, player.getHealPotionFrame(),
+                    player.getX(), player.getSpriteY(),
+                    Player.SPRITE_SIZE, Player.SPRITE_SIZE, 0f, false, false);
+            if (player.hasHealGlow()) {
+                GameApp.drawSpritesheetFrameCentered("healGlow", 0, player.getHealGlowFrame(),
+                        player.getX(), player.getSpriteY(),
+                        Player.SPRITE_SIZE, Player.SPRITE_SIZE, 0f, false, false);
+            }
+        }
     }
 
     private void drawHealthBars(float cameraLeft, float cameraRight, float cameraBottom) {
@@ -337,6 +360,9 @@ public class YourGameScreen extends ScalableGameScreen {
         GameApp.disposeSpritesheet("knightBlock");
         GameApp.disposeSpritesheet("knightHurt");
         GameApp.disposeSpritesheet("knightDeath");
+
+        GameApp.disposeSpritesheet("healPotion");
+        GameApp.disposeSpritesheet("healGlow");
 
         GameApp.disposeSpritesheet("greatswordSkeletonIdle");
         GameApp.disposeSpritesheet("greatswordSkeletonWalk");
