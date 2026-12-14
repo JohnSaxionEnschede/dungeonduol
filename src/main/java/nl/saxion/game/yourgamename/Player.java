@@ -54,6 +54,8 @@ public class Player {
     private static final float SPRITE_FOOT_OFFSET = SPRITE_SIZE * 0.43f;
     private static final float ARROW_HAND_OFFSET_X = SPRITE_SIZE * 0.4f;
     private static final float MAX_BLOCK_TIME = 3f;
+    public static final int HEAL_AMOUNT = 25;
+    private static final float HEAL_EFFECT_TIME = 0.88f;
 
     // Cooldown
     String characterType;
@@ -64,6 +66,7 @@ public class Player {
     Cooldown dashCd;
     Cooldown ability1Cd;
     Cooldown ability2Cd;
+    Cooldown healCd;
 
     // Lijsten
     private final List<Cooldown> cooldownLijst = new ArrayList<>();
@@ -92,6 +95,8 @@ public class Player {
     private float verticalVelocity;
     private float nextArrowSpeed = ARROW_SPEED;
     private boolean nextArrowPiercing;
+    private static final int MAX_PIERCE_SHOTS = 2;
+    private int pierceShotsLeft = MAX_PIERCE_SHOTS;
     private boolean facingLeft;
     private int health = MAX_HEALTH;
     private boolean isBlocking;
@@ -106,6 +111,8 @@ public class Player {
     private float stunDuration = 0.5f;
     private float knockbackVelocityX = 0f;
     private float blockHeldTime = 0f;
+    private boolean healRequested;
+    private float healEffectTime = -1f;
 
 
     public Player(CharacterStats stats, float spawnX, int leftKey, int rightKey, int jumpKey,
@@ -121,7 +128,7 @@ public class Player {
         this.heavyAttackCd = createCooldown(stats.heavyAttackCd);
         this.ability1Cd = createCooldown(stats.ability1Cooldown);
         this.ability2Cd = createCooldown(stats.ability2Cooldown);
-
+        this.healCd = createCooldown(8f);
 
         // Place and Keys
         this.spawnX = spawnX;
@@ -147,6 +154,13 @@ public class Player {
         return cd;
     }
 
+    private boolean canUseAbility1() {
+        if (characterType.equals("archer")) {
+            return pierceShotsLeft > 0;
+        }
+        return true;
+    }
+
     public void reset(float groundY) {
         x = spawnX;
         y = groundY + SPRITE_SIZE / 2f;
@@ -170,13 +184,28 @@ public class Player {
         stunDuration = 0.5f;
         knockbackVelocityX = 0f;
         blockHeldTime = 0f;
+
+        healEffectTime = -1f;
+        healRequested = false;
     }
 
     public void takeDamage(int damage) {
+        takeDamage(damage, false, 0f);
+    }
+
+    // direction: 1f = aanvaller staat links (je wordt naar rechts geslagen), -1f = andersom
+    public void takeDamage(int damage, boolean isHeavy, float direction) {
         if (damage <= 0 || health <= 0) {
             return;
         }
         if (isBlocking) {
+            if (isHeavy) {
+                // Block is allen stun, geen damage
+                isBlocking = false;
+                blockHeldTime = 0f;
+                blockCd.start();
+                applyKnockback(direction, 250f, 0.5f);
+            }
             return;
         }
         health = Math.max(0, health - damage);
@@ -213,6 +242,14 @@ public class Player {
         if (GameApp.isKeyJustPressed(deathKey)) {
             animator.setState(CharacterAnimator.State.DEATH);
             return;
+        }
+        
+        // Healing
+        if (healEffectTime >= 0f) {
+            healEffectTime += delta;
+            if (healEffectTime > HEAL_EFFECT_TIME) {
+                healEffectTime = -1f;
+            }
         }
 
         // Stun en knockback
@@ -271,6 +308,9 @@ public class Player {
             dashTimeLeft = DASH_DURATION;
             dashDirection = facingLeft ? -1f : 1f; // voorwaarde ? waarde_als_waar : waarde_als_onwaar (if-else statement)
             dashCd.start();
+        } else if (canStartAttack && GameApp.isKeyJustPressed(healingKey) && healCd.isReady()) {
+            healCd.start();
+            healRequested = true;
         }
 
         // knockback
@@ -359,6 +399,38 @@ public class Player {
         stunDuration = stunTime;
         dashTimeLeft = 0f;
         animator.setState((CharacterAnimator.State.HURT));
+    }
+
+    // healing avavailable and effect
+    public boolean consumeHealRequest() {
+        boolean result = healRequested;
+        healRequested = false;
+        return result;
+    }
+
+    public void receiveHeal(int amount) {
+        if (health <= 0) {
+            return;
+        }
+        health = Math.min(MAX_HEALTH, health + amount);
+        healEffectTime = 0f;
+    }
+
+    public boolean hasHealEffect() {
+        return healEffectTime >= 0f;
+    }
+
+    public int getHealPotionFrame() {
+        return Math.min((int) (healEffectTime / 0.08f), 10);
+    }
+
+    // vanaf het moment dat het vloeistof je hit
+    public boolean hasHealGlow() {
+        return healEffectTime >= 0.32f;
+    }
+
+    public int getHealGlowFrame() {
+        return (int) ((healEffectTime - 0.32f) / 0.14f) % 4;
     }
 
     public void updateArrows(float delta, float levelWidth) {
