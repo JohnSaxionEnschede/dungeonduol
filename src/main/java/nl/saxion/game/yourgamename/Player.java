@@ -54,7 +54,6 @@ public class Player {
     private static final float SPRITE_FOOT_OFFSET = SPRITE_SIZE * 0.43f;
     private static final float ARROW_HAND_OFFSET_X = SPRITE_SIZE * 0.4f;
     private static final float MAX_BLOCK_TIME = 3f;
-    private static final float BLOCK_SPEED_FACTOR = 0.4f;
 
     // Cooldown
     String characterType;
@@ -276,7 +275,7 @@ public class Player {
         }
 
         float moveX = 0f;
-        if (!stunned) {
+        if (!stunned && !isBlocking) {
             if (GameApp.isKeyPressed(leftKey)) {
                 moveX -= 1f;
             }
@@ -296,7 +295,6 @@ public class Player {
             x += dashDirection * dashSpeed * delta;
             dashTimeLeft -= delta;
         } else if (moveX != 0f) {
-            float speed = isBlocking ? SPEED * BLOCK_SPEED_FACTOR : SPEED;
             x += moveX * SPEED * delta;
             facingLeft = moveX < 0f;
         }
@@ -337,7 +335,7 @@ public class Player {
     private void useAbility2() {
         if (characterType.equals("archer")) {
             //arrow rain
-            System.out.println("Arrow rain!");
+            animator.setState(CharacterAnimator.State.ABILITY_2);
         } else if (characterType.equals("knight")) {
             // shield bash
             animator.setState(CharacterAnimator.State.ABILITY_2);

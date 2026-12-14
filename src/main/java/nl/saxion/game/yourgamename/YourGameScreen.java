@@ -47,8 +47,11 @@ public class YourGameScreen extends ScalableGameScreen {
         GameApp.addSpriteSheet("archerWalk", "sprites/archer/Archer_Walk.png", 100, 100);
         GameApp.addSpriteSheet("archerLightAttack", "sprites/archer/Archer_Attack01.png", 100, 100);
         GameApp.addSpriteSheet("archerHeavyAttack", "sprites/archer/Archer_Attack02.png", 100, 100);
+        GameApp.addSpriteSheet("archerDash", "sprites/archer/Archer_Dash.png", 100, 100);
         GameApp.addSpriteSheet("archerHurt", "sprites/archer/Archer_Hurt.png", 100, 100);
         GameApp.addSpriteSheet("archerDeath", "sprites/archer/Archer_Death.png", 100, 100);
+        GameApp.addSpriteSheet("archerAbility1", "sprites/archer/Archer_FireBow.png", 100, 100);
+        GameApp.addSpriteSheet("archerAbility2", "sprites/archer/Archer_Airstrike.png", 100, 100);
         GameApp.addTexture("piercingArrow", "sprites/archer/Arrow02.png",
                 com.badlogic.gdx.graphics.Texture.TextureFilter.Nearest);
 
@@ -265,7 +268,9 @@ public class YourGameScreen extends ScalableGameScreen {
         GameApp.disposeSpritesheet("archerIdle");
         GameApp.disposeSpritesheet("archerWalk");
         GameApp.disposeSpritesheet("archerLightAttack");
-        GameApp.disposeSpritesheet("archerHeavyAttack");
+        GameApp.disposeSpritesheet("archerHeavyAttack");GameApp.disposeSpritesheet("archerDash");
+        GameApp.disposeSpritesheet("archerFireBow");
+        GameApp.disposeSpritesheet("archerAirstrike");
         GameApp.disposeSpritesheet("archerHurt");
         GameApp.disposeSpritesheet("archerDeath");
 

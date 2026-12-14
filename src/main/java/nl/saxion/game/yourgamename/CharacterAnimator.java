@@ -21,9 +21,11 @@ public class CharacterAnimator {
             addClip(State.WALKING, new AnimationClip("archerWalk", 8, 0.09f, true, AnimationClip.NO_RELEASE, "Walking"));
             addClip(State.LIGHT_ATTACK, new AnimationClip("archerLightAttack", 9, 0.075f, false, 0.45f, "Light attack"));
             addClip(State.HEAVY_ATTACK, new AnimationClip("archerHeavyAttack", 12, 0.09f, false, 0.81f, "Heavy attack"));
+            addClip(State.DASH, new AnimationClip("archerDash", 8, 0.03f, false, AnimationClip.NO_RELEASE, "Dash"));
             addClip(State.HURT, new AnimationClip("archerHurt", 4, 0.12f, false, AnimationClip.NO_RELEASE, "Hurt"));
             addClip(State.DEATH, new AnimationClip("archerDeath", 4, 0.18f, false, AnimationClip.NO_RELEASE, "Death"));
-            addClip(State.ABILITY_1, new AnimationClip("archerHeavyAttack", 12, 0.075f, false, 0.675f, "Ability 1 - Piercing shot"));
+            addClip(State.ABILITY_1, new AnimationClip("archerAbility1", 12, 0.075f, false, 0.6f, "Ability 1 - Piercing shot"));
+            addClip(State.ABILITY_2, new AnimationClip("archerAbility2", 13, 0.075f, false, AnimationClip.NO_RELEASE, "Ability 2 - Arrow rain"));
         } else if (characterType.equals("knight")) {
             addClip(State.IDLE, new AnimationClip("knightIdle", 6, 0.13f, true, AnimationClip.NO_RELEASE, "Idle"));
             addClip(State.WALKING, new AnimationClip("knightWalk", 8, 0.09f, true, AnimationClip.NO_RELEASE, "Walking"));
