@@ -96,6 +96,8 @@ public class Player {
     private boolean facingLeft;
     private int health = MAX_HEALTH;
     private boolean isBlocking;
+    private CharacterAnimator.State checkedMeleeAttack;
+    private boolean meleeHitChecked;
 
     //Dash & Bash
     private float dashTimeLeft = 0f;
@@ -155,6 +157,8 @@ public class Player {
         nextArrowPiercing = false;
         facingLeft = false;
         isBlocking = false;
+        checkedMeleeAttack = null;
+        meleeHitChecked = false;
         health = MAX_HEALTH;
         arrows.clear();
         // cooldownlijst updater
@@ -406,12 +410,102 @@ public class Player {
         return x;
     }
 
+    public float getFeetY() {
+        return y - SPRITE_SIZE / 2f;
+    }
+
     public float getSpriteY() {
         return y - SPRITE_FOOT_OFFSET;
     }
 
     public boolean isFacingLeft() {
         return facingLeft;
+    }
+
+    public int tryMeleeHit(float targetX) {
+        CharacterAnimator.State state = getMeleeAttackState();
+        if (!"knight".equals(characterType) || state == null) {
+            checkedMeleeAttack = null;
+            meleeHitChecked = false;
+            return 0;
+        }
+        if (state != checkedMeleeAttack) {
+            checkedMeleeAttack = state;
+            meleeHitChecked = false;
+        }
+
+        int hitFrame = getMeleeHitFrame(state);
+        if (meleeHitChecked || animator.getFrame() < hitFrame) {
+            return 0;
+        }
+        meleeHitChecked = true;
+
+        float distance = targetX - x;
+        if (facingLeft != (distance < 0f) || Math.abs(distance) > getMeleeRange(state)) {
+            return 0;
+        }
+        return getMeleeDamage(state);
+    }
+
+    private CharacterAnimator.State getMeleeAttackState() {
+        if (animator.isState(CharacterAnimator.State.LIGHT_ATTACK)) {
+            return CharacterAnimator.State.LIGHT_ATTACK;
+        }
+        if (animator.isState(CharacterAnimator.State.HEAVY_ATTACK)) {
+            return CharacterAnimator.State.HEAVY_ATTACK;
+        }
+        if (animator.isState(CharacterAnimator.State.ABILITY_1)) {
+            return CharacterAnimator.State.ABILITY_1;
+        }
+        if (animator.isState(CharacterAnimator.State.ABILITY_2)) {
+            return CharacterAnimator.State.ABILITY_2;
+        }
+        return null;
+    }
+
+    private int getMeleeHitFrame(CharacterAnimator.State state) {
+        switch (state) {
+            case LIGHT_ATTACK:
+                return 3;
+            case HEAVY_ATTACK:
+                return 5;
+            case ABILITY_1:
+                return 6;
+            case ABILITY_2:
+                return 4;
+            default:
+                return Integer.MAX_VALUE;
+        }
+    }
+
+    private float getMeleeRange(CharacterAnimator.State state) {
+        switch (state) {
+            case LIGHT_ATTACK:
+                return 75f;
+            case HEAVY_ATTACK:
+                return 105f;
+            case ABILITY_1:
+                return 130f;
+            case ABILITY_2:
+                return 90f;
+            default:
+                return 0f;
+        }
+    }
+
+    private int getMeleeDamage(CharacterAnimator.State state) {
+        switch (state) {
+            case LIGHT_ATTACK:
+                return 15;
+            case HEAVY_ATTACK:
+                return 25;
+            case ABILITY_1:
+                return 30;
+            case ABILITY_2:
+                return 20;
+            default:
+                return 0;
+        }
     }
 
     public String getAnimationSpritesheet() {
@@ -428,5 +522,9 @@ public class Player {
 
     public List<Arrow> getArrows() {
         return arrows;
+    }
+
+    public void consumeArrow(Arrow arrow) {
+        arrows.remove(arrow);
     }
 }

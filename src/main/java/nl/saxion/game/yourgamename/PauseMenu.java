@@ -27,13 +27,11 @@ public class PauseMenu {
     private float lastMouseX;
     private float lastMouseY;
     private boolean mouseInitialized;
-    private int referenceScreenHeight = 1;
 
-    public void reset(float worldHeight, int screenHeight) {
+    public void reset(float worldHeight) {
         paused = false;
         selectedButton = 0;
         overlayAlpha = 0f;
-        referenceScreenHeight = Math.max(1, screenHeight);
         resetButtons(worldHeight);
     }
 
@@ -138,7 +136,7 @@ public class PauseMenu {
 
         GameApp.startSpriteRendering();
         for (int i = 0; i < OPTIONS.length; i++) {
-            GameApp.getFont("pauseMenuFont").getData().setScale(getResponsiveFontScale() * buttonScale[i]);
+            GameApp.getFont("pauseMenuFont").getData().setScale(buttonScale[i]);
             buttonColor.set(i == selectedButton ? Color.WHITE : Color.GRAY);
             buttonColor.a = overlayAlpha * buttonAlpha[i];
             GameApp.drawTextCentered("pauseMenuFont", OPTIONS[i], centerX + buttonXOffset[i], buttonY[i], buttonColor);
@@ -158,10 +156,6 @@ public class PauseMenu {
             buttonXOffset[i] = 0f;
         }
         mouseInitialized = false;
-    }
-
-    private float getResponsiveFontScale() {
-        return (float) referenceScreenHeight / Math.max(1, com.badlogic.gdx.Gdx.graphics.getHeight());
     }
 
     private float lerp(float start, float end, float amount) {

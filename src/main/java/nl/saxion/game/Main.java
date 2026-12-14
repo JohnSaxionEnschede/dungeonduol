@@ -16,6 +16,6 @@ public class Main {
         //hoi
 
 
-        GameApp.start("Your Game Name", 800, 450, 60, false, "MainMenuScreen");
+        GameApp.start("Dungeon Duol", 800, 450, 60, false, "MainMenuScreen");
     }
 }

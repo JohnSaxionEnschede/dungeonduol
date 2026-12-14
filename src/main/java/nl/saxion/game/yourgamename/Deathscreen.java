@@ -15,7 +15,7 @@ public class Deathscreen extends ScalableGameScreen{
     @Override
     public void show() {
         GameApp.addTexture("DeathScreen", "DeathScreen/Die.png");
-        GameApp.addFont("roboto","fonts/basic.ttf",50);
+        GameApp.addFont("roboto", "fonts/basic.ttf", 50, true);
     }
     @Override
     public void render(float delta) {
