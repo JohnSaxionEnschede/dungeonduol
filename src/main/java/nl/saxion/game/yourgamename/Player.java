@@ -404,6 +404,10 @@ public class Player {
         return x;
     }
 
+    public float getFeetY() {
+        return y - SPRITE_SIZE / 2f;
+    }
+
     public float getSpriteY() {
         return y - SPRITE_FOOT_OFFSET;
     }
