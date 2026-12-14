@@ -54,6 +54,8 @@ public class Player {
         }
     }
 
+    public enum AttackType { NORMAL, HEAVY, ABILITY }
+
     // Jumping, Running, Dashing and Arrow speed + Gravity
     private static final float DASH_SPEED = 900f;
     private static final float DASH_DURATION = 0.15f;
@@ -195,23 +197,28 @@ public class Player {
     }
 
     public void takeDamage(int damage) {
-        takeDamage(damage, false, 0f);
+        takeDamage(damage, AttackType.NORMAL, 0f);
     }
 
-    // direction: 1f = aanvaller staat links (je wordt naar rechts geslagen), -1f = andersom
-    public void takeDamage(int damage, boolean isHeavy, float direction) {
+    public void takeDamage(int damage, AttackType type, float direction) {
         if (damage <= 0 || health <= 0) {
             return;
         }
         if (isBlocking) {
-            if (isHeavy) {
-                // Block is allen stun, geen damage
+            if (type == AttackType.HEAVY) {
+                // heavy breekt de block: alleen stun
                 isBlocking = false;
                 blockHeldTime = 0f;
                 blockCd.start();
                 applyKnockback(direction, 250f, 0.5f);
+            } else if (type == AttackType.ABILITY) {
+                // ability: de helft door de block heen, je blijft blocken
+                health = Math.max(0, health - damage / 2);
+                if (health == 0) {
+                    animator.setState(CharacterAnimator.State.DEATH);
+                }
             }
-            return;
+            return;   // NORMAL: helemaal geblokt
         }
         health = Math.max(0, health - damage);
         animator.setState(health == 0 ? CharacterAnimator.State.DEATH : CharacterAnimator.State.HURT);
