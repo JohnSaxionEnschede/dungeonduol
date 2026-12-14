@@ -6,6 +6,8 @@ import com.badlogic.gdx.math.MathUtils;
 import nl.saxion.gameapp.GameApp;
 import nl.saxion.gameapp.screens.ScalableGameScreen;
 
+import java.util.ArrayList;
+
 public class YourGameScreen extends ScalableGameScreen {
     private static final float LEVEL_WIDTH = 5000f;
     private static final float GROUND_Y = 120f;
@@ -29,6 +31,7 @@ public class YourGameScreen extends ScalableGameScreen {
             Input.Keys.U, Input.Keys.I, Input.Keys.O, false
     );
     private final PauseMenu pauseMenu = new PauseMenu();
+    private final GreatswordSkeleton greatswordSkeleton = new GreatswordSkeleton(900f);
 
     public YourGameScreen() {
         super(1280, 720);
@@ -38,7 +41,8 @@ public class YourGameScreen extends ScalableGameScreen {
     public void show() {
         player1.reset(GROUND_Y);
         player2.reset(GROUND_Y);
-        pauseMenu.reset(getWorldHeight(), Gdx.graphics.getHeight());
+        greatswordSkeleton.reset(900f);
+        pauseMenu.reset(getWorldHeight());
         getWorldCamera().position.set(getWorldWidth() / 2f, getWorldHeight() / 2f, 0f);
         getWorldCamera().update();
 
@@ -67,8 +71,23 @@ public class YourGameScreen extends ScalableGameScreen {
         GameApp.addSpriteSheet("knightHurt", "sprites.knight/Knight_Hurt.png", 100, 100);
         GameApp.addSpriteSheet("knightDeath", "sprites.knight/Knight_Death.png", 100, 100);
 
-        GameApp.addFont("archerHudFont", "fonts/basic.ttf", 18);
-        GameApp.addFont("pauseMenuFont", "fonts/basic.ttf", 24);
+        GameApp.addSpriteSheet("greatswordSkeletonIdle",
+                "sprites/greatsword-skeleton/Greatsword_Skeleton_Idle.png", 100, 100);
+        GameApp.addSpriteSheet("greatswordSkeletonWalk",
+                "sprites/greatsword-skeleton/Greatsword_Skeleton_Walk.png", 100, 100);
+        GameApp.addSpriteSheet("greatswordSkeletonAttack1",
+                "sprites/greatsword-skeleton/Greatsword_Skeleton_Attack01.png", 100, 100);
+        GameApp.addSpriteSheet("greatswordSkeletonAttack2",
+                "sprites/greatsword-skeleton/Greatsword_Skeleton_Attack02.png", 100, 100);
+        GameApp.addSpriteSheet("greatswordSkeletonAttack3",
+                "sprites/greatsword-skeleton/Greatsword_Skeleton_Attack03.png", 100, 100);
+        GameApp.addSpriteSheet("greatswordSkeletonHurt",
+                "sprites/greatsword-skeleton/Greatsword_Skeleton_Hurt.png", 100, 100);
+        GameApp.addSpriteSheet("greatswordSkeletonDeath",
+                "sprites/greatsword-skeleton/Greatsword_Skeleton_Death.png", 100, 100);
+
+        GameApp.addFont("archerHudFont", "fonts/basic.ttf", 18, true);
+        GameApp.addFont("pauseMenuFont", "fonts/basic.ttf", 24, true);
     }
 
     @Override
@@ -84,6 +103,8 @@ public class YourGameScreen extends ScalableGameScreen {
         if (!pauseMenu.isPaused() && pauseMenu.getOverlayAlpha() <= 0.01f) {
             updatePlayer(player1, delta);
             updatePlayer(player2, delta);
+            greatswordSkeleton.update(delta, GROUND_Y, player1, player2);
+            handleSkeletonArrowHits();
         } else {
             updateDeadPlayerAnimations(delta);
         }
@@ -115,6 +136,27 @@ public class YourGameScreen extends ScalableGameScreen {
     private void updatePlayer(Player player, float delta) {
         player.update(delta, GROUND_Y, PLATFORM_X, PLATFORM_Y, PLATFORM_WIDTH, LEVEL_WIDTH);
         player.updateArrows(delta, LEVEL_WIDTH);
+    }
+
+    private void handleSkeletonArrowHits() {
+        if (greatswordSkeleton.getHealth() <= 0) {
+            return;
+        }
+        for (Player player : new Player[]{player1, player2}) {
+            int meleeDamage = player.tryMeleeHit(greatswordSkeleton.getX());
+            if (meleeDamage > 0) {
+                greatswordSkeleton.takeDamage(meleeDamage,
+                        greatswordSkeleton.getX() < player.getX() ? -1f : 1f);
+            }
+            for (Player.Arrow arrow : new ArrayList<>(player.getArrows())) {
+                if (Math.abs(arrow.getX() - greatswordSkeleton.getX()) <= 55f
+                        && Math.abs(arrow.getY() - greatswordSkeleton.getSpriteY(GROUND_Y)) <= 45f) {
+                    greatswordSkeleton.takeDamage(arrow.isPiercing() ? 25 : 15,
+                            Math.signum(arrow.getVelocityX()));
+                    player.consumeArrow(arrow);
+                }
+            }
+        }
     }
 
     private void updateDeadPlayerAnimations(float delta) {
@@ -176,6 +218,7 @@ public class YourGameScreen extends ScalableGameScreen {
         float cameraRight = cameraLeft + getWorldWidth();
 
         GameApp.startSpriteRendering();
+        greatswordSkeleton.draw(GROUND_Y);
         drawPlayer(player1);
         drawPlayer(player2);
         GameApp.drawText("archerHudFont", "P1: A/D move  W jump  SPACE shoot  SHIFT heavy  Q piercing",
@@ -235,6 +278,16 @@ public class YourGameScreen extends ScalableGameScreen {
         GameApp.drawRect(player2BarX + 2f, barY + 2f,
                 (HEALTH_BAR_WIDTH - 4f) * player2.getHealth() / player2.getMaxHealth(),
                 HEALTH_BAR_HEIGHT - 4f, "red-500");
+        if (greatswordSkeleton.getHealth() > 0) {
+            float skeletonBarWidth = 100f;
+            float skeletonBarX = greatswordSkeleton.getX() - skeletonBarWidth / 2f;
+            float skeletonBarY = GROUND_Y + 130f;
+            GameApp.drawRect(skeletonBarX, skeletonBarY, skeletonBarWidth, 10f, "slate-950");
+            GameApp.drawRect(skeletonBarX + 2f, skeletonBarY + 2f,
+                    (skeletonBarWidth - 4f) * greatswordSkeleton.getHealth()
+                            / greatswordSkeleton.getMaxHealth(),
+                    6f, "red-500");
+        }
         GameApp.endShapeRendering();
 
         GameApp.startSpriteRendering();
@@ -284,6 +337,14 @@ public class YourGameScreen extends ScalableGameScreen {
         GameApp.disposeSpritesheet("knightBlock");
         GameApp.disposeSpritesheet("knightHurt");
         GameApp.disposeSpritesheet("knightDeath");
+
+        GameApp.disposeSpritesheet("greatswordSkeletonIdle");
+        GameApp.disposeSpritesheet("greatswordSkeletonWalk");
+        GameApp.disposeSpritesheet("greatswordSkeletonAttack1");
+        GameApp.disposeSpritesheet("greatswordSkeletonAttack2");
+        GameApp.disposeSpritesheet("greatswordSkeletonAttack3");
+        GameApp.disposeSpritesheet("greatswordSkeletonHurt");
+        GameApp.disposeSpritesheet("greatswordSkeletonDeath");
 
         GameApp.disposeTexture("piercingArrow");
         GameApp.disposeFont("archerHudFont");
