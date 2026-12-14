@@ -67,6 +67,9 @@ public class YourGameScreen extends ScalableGameScreen {
         GameApp.addSpriteSheet("knightHurt", "sprites.knight/Knight_Hurt.png", 100, 100);
         GameApp.addSpriteSheet("knightDeath", "sprites.knight/Knight_Death.png", 100, 100);
 
+        GameApp.addSpriteSheet("healPotion", "sprites.effects/Healing_Potion.png", 100, 100);
+        GameApp.addSpriteSheet("healGlow", "sprites.effects/Priest_Heal_effect.png", 100, 100);
+
         GameApp.addFont("archerHudFont", "fonts/basic.ttf", 18);
         GameApp.addFont("pauseMenuFont", "fonts/basic.ttf", 24);
     }
@@ -92,6 +95,14 @@ public class YourGameScreen extends ScalableGameScreen {
                 && player1.isDeathAnimationFinished() && player2.isDeathAnimationFinished()) {
             GameApp.switchScreen("DeathScreen");
             return;
+        }
+
+        // who heals who
+        if (player1.consumeHealRequest()) {
+            player2.receiveHeal(Player.HEAL_AMOUNT);
+        }
+        if (player2.consumeHealRequest()) {
+            player1.receiveHeal(Player.HEAL_AMOUNT);
         }
 
         updateCamera();
@@ -218,6 +229,17 @@ public class YourGameScreen extends ScalableGameScreen {
                     false,
                     false
             );
+
+        }
+        if (player.hasHealEffect()) {
+            GameApp.drawSpritesheetFrameCentered("healPotion", 0, player.getHealPotionFrame(),
+                    player.getX(), player.getSpriteY(),
+                    Player.SPRITE_SIZE, Player.SPRITE_SIZE, 0f, false, false);
+            if (player.hasHealGlow()) {
+                GameApp.drawSpritesheetFrameCentered("healGlow", 0, player.getHealGlowFrame(),
+                        player.getX(), player.getSpriteY(),
+                        Player.SPRITE_SIZE, Player.SPRITE_SIZE, 0f, false, false);
+            }
         }
     }
 
@@ -284,6 +306,9 @@ public class YourGameScreen extends ScalableGameScreen {
         GameApp.disposeSpritesheet("knightBlock");
         GameApp.disposeSpritesheet("knightHurt");
         GameApp.disposeSpritesheet("knightDeath");
+
+        GameApp.disposeSpritesheet("healPotion");
+        GameApp.disposeSpritesheet("healGlow");
 
         GameApp.disposeTexture("piercingArrow");
         GameApp.disposeFont("archerHudFont");
