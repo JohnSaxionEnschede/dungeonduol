@@ -54,6 +54,7 @@ public class Player {
     private static final float SPRITE_FOOT_OFFSET = SPRITE_SIZE * 0.43f;
     private static final float ARROW_HAND_OFFSET_X = SPRITE_SIZE * 0.4f;
     private static final float MAX_BLOCK_TIME = 3f;
+    private static final int SPIKE_DAMAGE = 20;
 
     // Cooldown
     String characterType;
@@ -88,6 +89,7 @@ public class Player {
     private final boolean mouseAttacks;
 
     private float x;
+    private float lastGroundX;
     private float y;
     private float verticalVelocity;
     private float nextArrowSpeed = ARROW_SPEED;
@@ -149,6 +151,7 @@ public class Player {
 
     public void reset(float groundY) {
         x = spawnX;
+        lastGroundX = spawnX;
         y = groundY + SPRITE_SIZE / 2f;
         verticalVelocity = 0f;
         dashTimeLeft = 0f;
@@ -190,12 +193,12 @@ public class Player {
     public int getMaxHealth() {
         return MAX_HEALTH;
     }
+
     public boolean isBlocking() {
         return isBlocking;
     }
 
-    public void update(float delta, float groundY, float platformX, float platformY,
-                       float platformWidth, float levelWidth) {
+    public void update(float delta, float groundY, float levelWidth) {
         for (Cooldown cd : cooldownLijst) {
             cd.update(delta);
         }
@@ -289,7 +292,7 @@ public class Player {
         }
 
         float feetY = y - SPRITE_SIZE / 2f;
-        boolean grounded = feetY <= groundY || isStandingOnPlatform(feetY, platformX, platformY, platformWidth);
+        boolean grounded = !Float.isNaN(Level.surfaceBetween(feetY + 0.5f, feetY - 0.5f, x));
         if (grounded && !stunned && GameApp.isKeyJustPressed(jumpKey)) {
             verticalVelocity = JUMP_SPEED;
         }
@@ -302,26 +305,40 @@ public class Player {
             x += moveX * SPEED * delta;
             facingLeft = moveX < 0f;
         }
+        x = MathUtils.clamp(x, SPRITE_SIZE / 2f, levelWidth - SPRITE_SIZE / 2f);
 
         float previousFeetY = feetY;
         verticalVelocity -= GRAVITY * delta;
         y += verticalVelocity * delta;
         feetY = y - SPRITE_SIZE / 2f;
-        if (verticalVelocity <= 0f && previousFeetY >= platformY
-                && feetY <= platformY && overlapsPlatformHorizontally(platformX, platformWidth)) {
-            y = platformY + SPRITE_SIZE / 2f;
+
+        float surface = Level.surfaceBetween(previousFeetY, feetY, x);
+        if (verticalVelocity <= 0f && !Float.isNaN(surface)) {
+            y = surface + SPRITE_SIZE / 2f;
             verticalVelocity = 0f;
-        } else if (feetY <= groundY) {
-            y = groundY + SPRITE_SIZE / 2f;
-            verticalVelocity = 0f;
+            if (surface == Level.GROUND_Y) {
+                lastGroundX = x;
+            }
+        } else if (feetY < Level.GROUND_Y - 100f) {
+            fallOnSpikes();
         }
-        x = MathUtils.clamp(x, SPRITE_SIZE / 2f, levelWidth - SPRITE_SIZE / 2f);
 
         if (animator.isState(CharacterAnimator.State.IDLE)
                 || animator.isState(CharacterAnimator.State.WALKING)) {
             animator.setState(moveX != 0f ? CharacterAnimator.State.WALKING : CharacterAnimator.State.IDLE);
         }
         releaseArrowIfReady(animator.update(delta));
+    }
+
+    // spikes hurt even while blocking, so this doesn't use takeDamage
+    private void fallOnSpikes() {
+        health = Math.max(0, health - SPIKE_DAMAGE);
+        x = Level.pitRespawnX(lastGroundX);
+        y = Level.GROUND_Y + SPRITE_SIZE / 2f;
+        verticalVelocity = 0f;
+        dashTimeLeft = 0f;
+        stunTimeLeft = 0f;
+        animator.setState(health == 0 ? CharacterAnimator.State.DEATH : CharacterAnimator.State.HURT);
     }
 
     private void useAbility1() {
@@ -392,16 +409,6 @@ public class Player {
                     nextArrowPiercing
             ));
         }
-    }
-
-    private boolean isStandingOnPlatform(float feetY, float platformX, float platformY, float platformWidth) {
-        return Math.abs(feetY - platformY) < 1f && overlapsPlatformHorizontally(platformX, platformWidth);
-    }
-
-    private boolean overlapsPlatformHorizontally(float platformX, float platformWidth) {
-        float playerLeft = x - SPRITE_SIZE * 0.25f;
-        float playerRight = x + SPRITE_SIZE * 0.25f;
-        return playerRight > platformX && playerLeft < platformX + platformWidth;
     }
 
     public float getX() {

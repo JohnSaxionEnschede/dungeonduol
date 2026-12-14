@@ -2,6 +2,7 @@ package nl.saxion.game.yourgamename;
 
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
+import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.math.MathUtils;
 import nl.saxion.gameapp.GameApp;
 import nl.saxion.gameapp.screens.ScalableGameScreen;
@@ -9,14 +10,38 @@ import nl.saxion.gameapp.screens.ScalableGameScreen;
 import java.util.ArrayList;
 
 public class YourGameScreen extends ScalableGameScreen {
-    private static final float LEVEL_WIDTH = 5000f;
-    private static final float GROUND_Y = 120f;
-    private static final float PLATFORM_X = 570f;
-    private static final float PLATFORM_Y = 250f;
-    private static final float PLATFORM_WIDTH = 270f;
+    private static final float LEVEL_WIDTH = Level.WIDTH;
+
+    // Tiles are 16x16 pixels. 16 * 3 = 48, so every tile is drawn at an exact 3x scale
+    // (no uneven pixels). Everything that sits on the tile grid is a multiple of TILE.
+    private static final float TILE = 48f;
+    private static final float PIXEL = TILE / 16f;       // one sprite pixel on screen (3)
+    private static final float GROUND_Y = Level.GROUND_Y;
+
     private static final float HEALTH_BAR_WIDTH = 300f;
     private static final float HEALTH_BAR_HEIGHT = 24f;
     private static final float HEALTH_BAR_MARGIN = 35f;
+
+    // Put the PNGs in assets/sprites/tiles/ (next to your sprites/archer folder)
+    private static final String TILE_FOLDER = "sprites/tiles/";
+    // {name used in code, file name without .png}
+    private static final String[][] TILE_TEXTURES = {
+            {"crystalBlue", "crystal_blue"},
+            {"crystalPurple", "crystal_purple"},
+            {"hangingVines", "hanging_vines"},
+            {"mossyBrick", "mossy_brick"},
+            {"platformCrystalUnderside", "platform_crystal_underside"},
+            {"platformLeft", "platform_left"},
+            {"platformMiddle", "platform_middle"},
+            {"platformRight", "platform_right"},
+            {"spikeTrap", "spike_trap"},
+            {"stoneArch", "stone_arch"},
+            {"stoneBrick", "stone_brick"},
+            {"stoneCracked", "stone_cracked"},
+            {"stoneFloorEdge", "stone_floor_edge"},
+            {"stonePillar", "stone_pillar"},
+            {"stoneRock", "stone_rock"}
+    };
 
     private final Player player1 = new Player(
             new CharacterStats("knight"), 120f, Input.Keys.A, Input.Keys.D, Input.Keys.W,
@@ -31,7 +56,7 @@ public class YourGameScreen extends ScalableGameScreen {
             Input.Keys.U, Input.Keys.I, Input.Keys.O, false
     );
     private final PauseMenu pauseMenu = new PauseMenu();
-    private final GreatswordSkeleton greatswordSkeleton = new GreatswordSkeleton(900f);
+    private final GreatswordSkeleton greatswordSkeleton = new GreatswordSkeleton(4500f);
 
     public YourGameScreen() {
         super(1280, 720);
@@ -41,10 +66,16 @@ public class YourGameScreen extends ScalableGameScreen {
     public void show() {
         player1.reset(GROUND_Y);
         player2.reset(GROUND_Y);
-        greatswordSkeleton.reset(900f);
+        greatswordSkeleton.reset(4500f);
         pauseMenu.reset(getWorldHeight());
         getWorldCamera().position.set(getWorldWidth() / 2f, getWorldHeight() / 2f, 0f);
         getWorldCamera().update();
+
+        // level tiles (Nearest filter keeps pixel art sharp when scaled up)
+        for (String[] tile : TILE_TEXTURES) {
+            GameApp.addTexture(tile[0], TILE_FOLDER + tile[1] + ".png",
+                    Texture.TextureFilter.Nearest);
+        }
 
         // archer
         GameApp.addSpriteSheet("archerIdle", "sprites/archer/Archer_Idle.png", 100, 100);
@@ -57,7 +88,7 @@ public class YourGameScreen extends ScalableGameScreen {
         GameApp.addSpriteSheet("archerAbility1", "sprites/archer/Archer_FireBow.png", 100, 100);
         GameApp.addSpriteSheet("archerAbility2", "sprites/archer/Archer_Airstrike.png", 100, 100);
         GameApp.addTexture("piercingArrow", "sprites/archer/Arrow02.png",
-                com.badlogic.gdx.graphics.Texture.TextureFilter.Nearest);
+                Texture.TextureFilter.Nearest);
 
         // knight
         GameApp.addSpriteSheet("knightIdle", "sprites.knight/Knight_Idle.png", 100, 100);
@@ -134,7 +165,7 @@ public class YourGameScreen extends ScalableGameScreen {
     }
 
     private void updatePlayer(Player player, float delta) {
-        player.update(delta, GROUND_Y, PLATFORM_X, PLATFORM_Y, PLATFORM_WIDTH, LEVEL_WIDTH);
+        player.update(delta, GROUND_Y, LEVEL_WIDTH);
         player.updateArrows(delta, LEVEL_WIDTH);
     }
 
@@ -144,7 +175,8 @@ public class YourGameScreen extends ScalableGameScreen {
         }
         for (Player player : new Player[]{player1, player2}) {
             int meleeDamage = player.tryMeleeHit(greatswordSkeleton.getX());
-            if (meleeDamage > 0) {
+            // no hitting the skeleton from a platform high above it
+            if (meleeDamage > 0 && Math.abs(player.getFeetY() - GROUND_Y) <= 65f) {
                 greatswordSkeleton.takeDamage(meleeDamage,
                         greatswordSkeleton.getX() < player.getX() ? -1f : 1f);
             }
@@ -168,49 +200,89 @@ public class YourGameScreen extends ScalableGameScreen {
         }
     }
 
+    // ------------------------------------------------------------------
+    // Level drawing
+    // ------------------------------------------------------------------
+
+    private void drawTile(String name, float x, float y) {
+        GameApp.drawTexture(name, x, y, TILE, TILE);
+    }
+
+    private void drawTile(String name, float x, float y, float size) {
+        GameApp.drawTexture(name, x, y, size, size);
+    }
+
+    /** Cheap deterministic "random" number per tile, so the pattern doesn't flicker. */
+    private int tileVariant(int column, int row) {
+        return Math.abs(column * 31 + row * 17) % 7;
+    }
+
     private void drawWorld() {
         float cameraLeft = getWorldCamera().position.x - getWorldWidth() / 2f;
-        float cameraBottom = getWorldCamera().position.y - getWorldHeight() / 2f;
-        GameApp.clearScreen("slate-900");
-        GameApp.startShapeRenderingFilled();
-        GameApp.drawRect(cameraLeft, GROUND_Y, getWorldWidth(), getWorldHeight() - GROUND_Y, "slate-800");
+        float cameraRight = cameraLeft + getWorldWidth();
 
-        int firstBrickColumn = (int) Math.floor(cameraLeft / 160f) - 1;
-        int lastBrickColumn = (int) Math.ceil((cameraLeft + getWorldWidth()) / 160f);
-        int firstBrickRow = (int) Math.floor(GROUND_Y / 80f);
-        int lastBrickRow = (int) Math.ceil((cameraBottom + getWorldHeight()) / 80f);
-        for (int row = firstBrickRow; row < lastBrickRow; row++) {
-            for (int column = firstBrickColumn; column <= lastBrickColumn; column++) {
-                float brickX = column * 160f + (row % 2 == 0 ? 0f : -80f);
-                float brickY = row * 80f;
-                GameApp.drawRect(brickX + 3f, brickY + 3f, 154f, 74f, "slate-700");
-                GameApp.drawRect(brickX + 6f, brickY + 6f, 148f, 68f, "slate-800");
+        GameApp.clearScreen("slate-900"); // plain colour, no background for now
+
+        int firstColumn = Math.max(0, (int) Math.floor(cameraLeft / TILE));
+        int lastColumn = Math.min((int) Math.ceil(cameraRight / TILE), (int) (LEVEL_WIDTH / TILE) - 1);
+
+        GameApp.startSpriteRendering();
+
+        // The floor edge only uses the bottom 7 pixels of its tile,
+        // so this puts its visible top exactly on GROUND_Y
+        float edgeY = GROUND_Y - 7 * PIXEL;
+
+        for (int column = firstColumn; column <= lastColumn; column++) {
+            if (column * TILE >= Level.PIT_START && column * TILE < Level.PIT_END) {
+                drawTile("spikeTrap", column * TILE, 0f);
+                continue;
+            }
+            // bricks directly under the edge, down to the bottom of the screen
+            for (int row = 1; edgeY - (row - 1) * TILE > 0; row++) {
+                drawTile(tileVariant(column, row) < 2 ? "stoneCracked" : "stoneBrick",
+                        column * TILE, edgeY - row * TILE);
+            }
+            drawTile("stoneFloorEdge", column * TILE, edgeY);
+        }
+
+        drawDecorations(cameraLeft, cameraRight);
+        drawPlatforms();
+
+        GameApp.endSpriteRendering();
+    }
+
+    private void drawPlatforms() {
+        for (int[] p : Level.PLATFORMS) {
+            // the platform art has 4 empty pixel rows at the top
+            float y = p[1] * TILE - TILE + 4 * PIXEL;
+            if (p[2] >= 4) { // hanging crystals under the wider ones
+                for (int i = 1; i < p[2] - 1; i++) {
+                    drawTile("platformCrystalUnderside", (p[0] + i) * TILE, y - TILE + 4 * PIXEL);
+                }
+            }
+            for (int i = 0; i < p[2]; i++) {
+                String name = i == 0 ? "platformLeft" : (i == p[2] - 1 ? "platformRight" : "platformMiddle");
+                drawTile(name, (p[0] + i) * TILE, y);
             }
         }
-
-        GameApp.drawRect(cameraLeft, GROUND_Y, getWorldWidth(), 22f, "slate-600");
-        GameApp.drawRect(cameraLeft, GROUND_Y, getWorldWidth(), 8f, "slate-500");
-        GameApp.drawRect(0f, 0f, LEVEL_WIDTH, GROUND_Y, "amber-900");
-        GameApp.drawRect(0f, GROUND_Y - 16f, LEVEL_WIDTH, 16f, "slate-700");
-        GameApp.drawRect(0f, GROUND_Y - 22f, LEVEL_WIDTH, 6f, "slate-500");
-
-        GameApp.drawRect(PLATFORM_X, PLATFORM_Y - 18f, PLATFORM_WIDTH, 18f, "slate-700");
-        GameApp.drawRect(PLATFORM_X - 8f, PLATFORM_Y, PLATFORM_WIDTH + 16f, 18f, "slate-600");
-        GameApp.drawRect(PLATFORM_X - 8f, PLATFORM_Y + 14f, PLATFORM_WIDTH + 16f, 6f, "slate-500");
-        GameApp.drawRect(PLATFORM_X + 34f, PLATFORM_Y - 48f, 14f, 30f, "slate-700");
-        GameApp.drawRect(PLATFORM_X + PLATFORM_WIDTH - 48f, PLATFORM_Y - 48f, 14f, 30f, "slate-700");
-
-        float firstTorchX = Math.max(240f,
-                (float) Math.floor((cameraLeft - 240f) / 480f) * 480f + 240f);
-        for (float torchX = firstTorchX;
-             torchX < cameraLeft + getWorldWidth() + 240f && torchX < LEVEL_WIDTH;
-             torchX += 480f) {
-            GameApp.drawRect(torchX, GROUND_Y + 320f, 12f, 48f, "amber-800");
-            GameApp.drawRect(torchX - 7f, GROUND_Y + 360f, 26f, 26f, "orange-500");
-            GameApp.drawRect(torchX - 2f, GROUND_Y + 365f, 16f, 16f, "amber-200");
-        }
-        GameApp.endShapeRendering();
     }
+
+    private void drawDecorations(float cameraLeft, float cameraRight) {
+        // things standing on the floor, by tile column
+        decorate("stoneRock", 1f, 3, 8, 36, 54, 79);
+        decorate("crystalBlue", 1f, 6, 28, 59, 66, 88);
+        decorate("crystalPurple", 1f, 20, 38, 53, 73, 95);
+        decorate("stonePillar", 2f, 12, 82, 98);   // under low platforms
+        decorate("stoneArch", 2f, 85, 91, 101);    // back of the arena
+    }
+
+    private void decorate(String name, float scale, int... columns) {
+        for (int column : columns) {
+            drawTile(name, column * TILE, GROUND_Y, TILE * scale);
+        }
+    }
+
+    // ------------------------------------------------------------------
 
     private void drawPlayersAndHud() {
         float cameraLeft = getWorldCamera().position.x - getWorldWidth() / 2f;
@@ -318,12 +390,17 @@ public class YourGameScreen extends ScalableGameScreen {
 
     @Override
     public void hide() {
+        for (String[] tile : TILE_TEXTURES) {
+            GameApp.disposeTexture(tile[0]);
+        }
+
         GameApp.disposeSpritesheet("archerIdle");
         GameApp.disposeSpritesheet("archerWalk");
         GameApp.disposeSpritesheet("archerLightAttack");
-        GameApp.disposeSpritesheet("archerHeavyAttack");GameApp.disposeSpritesheet("archerDash");
-        GameApp.disposeSpritesheet("archerFireBow");
-        GameApp.disposeSpritesheet("archerAirstrike");
+        GameApp.disposeSpritesheet("archerHeavyAttack");
+        GameApp.disposeSpritesheet("archerDash");
+        GameApp.disposeSpritesheet("archerAbility1");
+        GameApp.disposeSpritesheet("archerAbility2");
         GameApp.disposeSpritesheet("archerHurt");
         GameApp.disposeSpritesheet("archerDeath");
 
