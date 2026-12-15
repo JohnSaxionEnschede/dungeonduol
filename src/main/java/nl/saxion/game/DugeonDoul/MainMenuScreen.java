@@ -1,6 +1,8 @@
 package nl.saxion.game.yourgamename;
 
+import com.badlogic.gdx.Game;
 import com.badlogic.gdx.Input;
+import com.badlogic.gdx.graphics.Color;
 import nl.saxion.gameapp.GameApp;
 import nl.saxion.gameapp.screens.ScalableGameScreen;
 
@@ -12,6 +14,7 @@ public class MainMenuScreen extends ScalableGameScreen {
     @Override
     public void show() {
         GameApp.addFont("basic", "fonts/basic.ttf", 100);
+        GameApp.addTexture("Menu","Textures/Menu.png");
     }
 
     @Override
@@ -20,18 +23,20 @@ public class MainMenuScreen extends ScalableGameScreen {
 
         // When the user presses enter, go to the next screen
         if (GameApp.isKeyJustPressed(Input.Keys.ENTER)) {
-            GameApp.switchScreen("YourGameScreen");
+            GameApp.switchScreen("Level1");
         }
 
         // Render the main menu
         GameApp.clearScreen("black");
         GameApp.startSpriteRendering();
-        GameApp.drawTextCentered("basic", "Start Game (press enter)", getWorldWidth()/2, getWorldHeight()/2, "amber-500");
+        GameApp.drawTexture("Menu", 0,0,getWorldWidth(),getWorldHeight());
+        GameApp.drawTextCentered("basic", "Dungeon Duol", getWorldWidth()/2, getWorldHeight()/2, Color.WHITE);
         GameApp.endSpriteRendering();
     }
 
     @Override
     public void hide() {
         GameApp.disposeFont("basic");
+        GameApp.disposeTexture("Menu");
     }
 }
