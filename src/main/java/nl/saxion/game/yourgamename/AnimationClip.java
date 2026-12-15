@@ -10,6 +10,8 @@ public class AnimationClip {
     float releaseTime;
     String label;
 
+    // hi
+
     public AnimationClip(String spritesheet, int frameCount, float frameDuration, boolean loops,
                          float releaseTime, String label) {
         this.spritesheet = spritesheet;

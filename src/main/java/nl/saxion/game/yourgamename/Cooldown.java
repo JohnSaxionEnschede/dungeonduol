@@ -8,7 +8,7 @@ public class Cooldown {
         this.duration = duration;
     }
 
-    // Start van de cooldown
+    // Start van de cooldown hi
     public void start() {
         timeLeft = duration;
     }

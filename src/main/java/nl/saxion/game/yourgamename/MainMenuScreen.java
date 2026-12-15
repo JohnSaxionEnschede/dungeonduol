@@ -18,7 +18,7 @@ public class MainMenuScreen extends ScalableGameScreen {
     public void render(float delta) {
         super.render(delta);
 
-        // When the user presses enter, go to the next screen
+        // When the user presses enter, go to the next screen hi
         if (GameApp.isKeyJustPressed(Input.Keys.ENTER)) {
             GameApp.addScreen("YourGameScreen", new YourGameScreen());
             GameApp.switchScreen("YourGameScreen");

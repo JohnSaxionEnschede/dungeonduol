@@ -10,6 +10,8 @@ public class CharacterStats {
     float lightAttackCd;
     float heavyAttackCd;
 
+    // hi
+
     public CharacterStats(String characterType) {
         this.characterType = characterType;
 

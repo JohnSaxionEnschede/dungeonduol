@@ -2,6 +2,7 @@ package nl.saxion.game.yourgamename;
 
 import nl.saxion.gameapp.GameApp;
 
+// hi
 final class GreatswordSkeleton {
     private static final float SPRITE_SIZE = 200f;
     private static final float MOVE_SPEED = 90f;

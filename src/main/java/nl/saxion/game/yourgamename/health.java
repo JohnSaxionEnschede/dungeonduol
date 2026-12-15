@@ -13,7 +13,7 @@ public class health {
    int health = 100;
    int healths =100;
    float maxBarWidth = 100f;
-//   player2
+//   player2 hi?
 int maxHealthp2=100;
     int healthp2=100;
     int healthsp2 =100;
