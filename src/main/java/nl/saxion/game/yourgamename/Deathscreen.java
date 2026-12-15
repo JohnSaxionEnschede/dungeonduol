@@ -31,7 +31,7 @@ public class Deathscreen extends ScalableGameScreen{
         if (selectedoption<0){
             selectedoption=1;
         }
-        if (GameApp.isKeyPressed(Input.Keys.F)){
+        if (GameApp.isKeyPressed(Input.Keys.F) || GameApp.isKeyPressed(Input.Keys.ENTER)){
             if (selectedoption==0){
                 GameApp.addScreen("YourGameScreen", new YourGameScreen());
                 GameApp.switchScreen("YourGameScreen");
@@ -46,21 +46,7 @@ public class Deathscreen extends ScalableGameScreen{
                 GameApp.quit();
             }
         }
-        if (GameApp.isKeyPressed(Input.Keys.NUMPAD_ENTER)){
-            if (selectedoption==0){
-                GameApp.addScreen("YourGameScreen", new YourGameScreen());
-                GameApp.switchScreen("YourGameScreen");
-            }
-            if (selectedoption==1){
-                GameApp.switchScreen("MainMenuScreen");
-            }
-            if (selectedoption==2){
-                GameApp.switchScreen("");
-            }
-            if (selectedoption==3){
-                GameApp.quit();
-            }
-        }
+
         GameApp.clearScreen();
         GameApp.startSpriteRendering();
         GameApp.drawTexture("DeathScreen",0,200,getWorldWidth(),getWorldHeight());
