@@ -15,6 +15,8 @@ public class CharacterAnimator {
     private int frame;
     private boolean arrowReleased;
 
+    // hi
+
     public CharacterAnimator(String characterType) {
         if (characterType.equals("archer")) {
             addClip(State.IDLE, new AnimationClip("archerIdle", 6, 0.13f, true, AnimationClip.NO_RELEASE, "Idle"));
