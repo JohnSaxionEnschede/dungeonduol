@@ -272,7 +272,7 @@ public class Player {
             stunTimeLeft -= delta;
         }
 
-        // Block, niet tijdens stun en max 3 sec
+        // Block, niet tijdens stun en max 3 sec hi?
         boolean wantsToBlock = canBlock && !stunned
                 && GameApp.isKeyPressed(blockKey) && blockHeldTime < MAX_BLOCK_TIME;
         if (wantsToBlock && blockCd.isReady()) {
