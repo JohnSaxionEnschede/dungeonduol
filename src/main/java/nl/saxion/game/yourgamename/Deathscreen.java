@@ -12,6 +12,8 @@ public class Deathscreen extends ScalableGameScreen{
 
     }
 
+    //hi
+
     @Override
     public void show() {
         GameApp.addTexture("DeathScreen", "DeathScreen/Die.png");
