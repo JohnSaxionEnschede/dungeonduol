@@ -91,7 +91,8 @@ public class YourGameScreen extends ScalableGameScreen {
                 "sprites/greatsword-skeleton/Greatsword_Skeleton_Death.png", 100, 100);
 
         GameApp.addFont("archerHudFont", "fonts/basic.ttf", 18, true);
-        GameApp.addFont("pauseMenuFont", "fonts/basic.ttf", 24, true);
+        GameApp.addFont("pauseMenuFont", "fonts/basic.ttf", 32, true);
+        GameApp.addFont("pauseTitleFont", "fonts/basic.ttf", 64, true);
     }
 
     @Override
@@ -379,5 +380,6 @@ public class YourGameScreen extends ScalableGameScreen {
         GameApp.disposeTexture("piercingArrow");
         GameApp.disposeFont("archerHudFont");
         GameApp.disposeFont("pauseMenuFont");
+        GameApp.disposeFont("pauseTitleFont");
     }
 }
