@@ -1,4 +1,4 @@
-package nl.saxion.game.DugeonDoul;
+package nl.saxion.game.yourgamename;
 
 public class Box {
     float width;

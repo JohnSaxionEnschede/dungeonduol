@@ -15,6 +15,7 @@ public class MainMenuScreen extends ScalableGameScreen {
     public void show() {
         GameApp.addFont("basic", "fonts/basic.ttf", 100);
         GameApp.addTexture("Menu","Textures/Menu.png");
+        GameApp.addFont("basic", "fonts/basic.ttf", 56, true);
     }
 
     @Override
@@ -23,8 +24,15 @@ public class MainMenuScreen extends ScalableGameScreen {
 
         // When the user presses enter, go to the next screen
         if (GameApp.isKeyJustPressed(Input.Keys.ENTER)) {
+            GameApp.addScreen("YourGameScreen", new YourGameScreen());
+            GameApp.switchScreen("YourGameScreen");
             GameApp.switchScreen("Level1");
         }
+//        if (GameApp.isKeyJustPressed(Input.Keys.ENTER)){
+//            GameApp.addScreen("Deathscreen",new Deathscreen());
+//            GameApp.switchScreen("Deathscreen");
+//        }
+
 
         // Render the main menu
         GameApp.clearScreen("black");
