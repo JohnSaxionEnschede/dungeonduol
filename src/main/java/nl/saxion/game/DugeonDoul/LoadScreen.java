@@ -12,9 +12,7 @@ public class LoadScreen extends ScalableGameScreen {
 
     @Override
     public void show() {
-        GameApp.addFont("basic", "fonts/basic.ttf", 100);
-        GameApp.addTexture("Menu","Textures/Menu.png");
-        GameApp.addFont("basic", "fonts/basic.ttf", 56, true);
+        GameApp.addTexture("Load","Textures/Load.png");
     }
 
     @Override
@@ -22,8 +20,8 @@ public class LoadScreen extends ScalableGameScreen {
         super.render(delta);
 
         // When the user presses enter, go to the next screen hi
-        if (GameApp.isKeyJustPressed(Input.Keys.BACK)) {
-            GameApp.switchScreen("MainMenu");
+        if (GameApp.isKeyJustPressed(Input.Keys.BACKSPACE)) {
+            GameApp.switchScreen("MainMenuScreen");
         }
 //        if (GameApp.isKeyJustPressed(Input.Keys.ENTER)){
 //            GameApp.addScreen("Deathscreen",new Deathscreen());
@@ -34,14 +32,12 @@ public class LoadScreen extends ScalableGameScreen {
         // Render the main menu
         GameApp.clearScreen("black");
         GameApp.startSpriteRendering();
-        GameApp.drawTexture("Menu", 0,0,getWorldWidth(),getWorldHeight());
-        GameApp.drawTextCentered("basic", "Dungeon Duol", getWorldWidth()/2, getWorldHeight()/2, Color.WHITE);
+        GameApp.drawTexture("Load", 0,0,getWorldWidth(),getWorldHeight());
         GameApp.endSpriteRendering();
     }
 
     @Override
     public void hide() {
-        GameApp.disposeFont("basic");
-        GameApp.disposeTexture("Menu");
+        GameApp.disposeTexture("Load");
     }
 }

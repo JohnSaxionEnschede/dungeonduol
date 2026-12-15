@@ -27,7 +27,7 @@ public class KarakterScreen extends ScalableGameScreen{
     public void render(float delta) {
         super.render(delta);
 
-        if (GameApp.isKeyJustPressed(Input.Keys.ENTER)) {
+        if (GameApp.isKeyJustPressed(Input.Keys.BACKSPACE)) {
             GameApp.switchScreen("MainMenuScreen");
         }
         // Render the level screen

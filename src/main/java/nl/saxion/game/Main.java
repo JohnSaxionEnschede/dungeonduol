@@ -19,7 +19,7 @@ public class Main {
         GameApp.addScreen("Level4", new Level4Screen());
         GameApp.addScreen("Boss Duel", new BossScreen());
         GameApp.addScreen("Victory", new Victory());
-        GameApp.addScreen("Load Screen", new LoadScreen());
+        GameApp.addScreen("LoadScreen", new LoadScreen());
         GameApp.addScreen("Shop", new LoadScreen());
         GameApp.addScreen("Karakter", new KarakterScreen());
 
