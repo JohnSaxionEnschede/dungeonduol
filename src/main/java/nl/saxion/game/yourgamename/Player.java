@@ -1,0 +1,612 @@
+package nl.saxion.game.yourgamename;
+
+import com.badlogic.gdx.Input;
+import com.badlogic.gdx.math.MathUtils;
+import nl.saxion.gameapp.GameApp;
+
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+
+public class Player {
+    //Arrow flight
+    public static final class Arrow {
+        private float x;
+        private final float y;
+        private final float velocityX;
+        private final boolean piercing;
+        private int hitsLeft;
+        private final List<Object> alreadyHit = new ArrayList<>();
+
+        private Arrow(float x, float y, float velocityX, boolean piercing) {
+            this.x = x;
+            this.y = y;
+            this.velocityX = velocityX;
+            this.piercing = piercing;
+            this.hitsLeft = piercing ? 2 : 1; // piercing 2 enemies, anders 1
+        }
+
+        public float getX() {
+            return x;
+        }
+
+        public float getY() {
+            return y;
+        }
+
+        public float getVelocityX() {
+            return velocityX;
+        }
+
+        public boolean isPiercing() {
+            return piercing;
+        }
+
+        public boolean hasHit(Object target) {
+            return alreadyHit.contains(target);
+        }
+
+        // geeft true terug als de pijl op is en weg moet
+        public boolean registerHit(Object target) {
+            alreadyHit.add(target);
+            hitsLeft--;
+            return hitsLeft <= 0;
+        }
+    }
+
+    public enum AttackType { NORMAL, HEAVY, ABILITY }
+
+    // Jumping, Running, Dashing and Arrow speed + Gravity
+    private static final float DASH_SPEED = 900f;
+    private static final float DASH_DURATION = 0.15f;
+    private static final float BASH_SPEED = 500f;
+    private static final float BASH_DURATION = 0.2f;
+    private static final float SPEED = 260f;
+    private static final float ARROW_SPEED = 620f;
+    public static final float SPRITE_SIZE = 200f;
+    private static final int MAX_HEALTH = 100;
+    private static final float GRAVITY = 1500f;
+    private static final float JUMP_SPEED = 700f;
+    private static final float SPRITE_FOOT_OFFSET = SPRITE_SIZE * 0.43f;
+    private static final float ARROW_HAND_OFFSET_X = SPRITE_SIZE * 0.4f;
+    private static final float MAX_BLOCK_TIME = 3f;
+    public static final int HEAL_AMOUNT = 25;
+    private static final float HEAL_EFFECT_TIME = 0.88f;
+
+    // Cooldown
+    String characterType;
+    boolean canBlock;
+    Cooldown blockCd;
+    Cooldown lightAttackCd;
+    Cooldown heavyAttackCd;
+    Cooldown dashCd;
+    Cooldown ability1Cd;
+    Cooldown ability2Cd;
+    Cooldown healCd;
+
+    // Lijsten
+    private final List<Cooldown> cooldownLijst = new ArrayList<>();
+    private final List<Arrow> arrows = new ArrayList<>();
+    private final CharacterAnimator animator;
+
+    // Keys
+    private final int leftKey;
+    private final int rightKey;
+    private final int jumpKey;
+    private final int healingKey;
+    private final int dashKey;
+    private final int blockKey;
+    private final int lightAttackKey;
+    private final int heavyAttackKey;
+    private final int ability1Key;
+    private final int ability2Key;
+    private final int hurtKey;
+    private final int deathKey;
+    private final int respawnKey;
+    private final float spawnX;
+    private final boolean mouseAttacks;
+
+    private float x;
+    private float y;
+    private float verticalVelocity;
+    private float nextArrowSpeed = ARROW_SPEED;
+    private boolean nextArrowPiercing;
+    private boolean facingLeft;
+    private int health = MAX_HEALTH;
+    private boolean isBlocking;
+    private CharacterAnimator.State checkedMeleeAttack;
+    private boolean meleeHitChecked;
+
+    //Dash & Bash
+    private float dashTimeLeft = 0f;
+    private float dashDirection;
+    private float dashSpeed = DASH_SPEED;
+    private float stunTimeLeft = 0f;
+    private float stunDuration = 0.5f;
+    private float knockbackVelocityX = 0f;
+    private float blockHeldTime = 0f;
+    private boolean healRequested;
+    private float healEffectTime = -1f;
+
+
+    public Player(CharacterStats stats, float spawnX, int leftKey, int rightKey, int jumpKey,
+                  int healingKey, int dashKey, int blockKey,
+                  int lightAttackKey, int heavyAttackKey, int ability1Key, int ability2Key,
+                  int hurtKey, int deathKey, int respawnKey, boolean mouseAttacks) {
+        this.characterType = stats.characterType;
+        this.animator = new CharacterAnimator(stats.characterType);
+        this.canBlock = stats.canBlock;
+        this.blockCd = createCooldown(stats.blockCd);
+        this.dashCd = createCooldown(stats.dashCd);
+        this.lightAttackCd = createCooldown(stats.lightAttackCd);
+        this.heavyAttackCd = createCooldown(stats.heavyAttackCd);
+        this.ability1Cd = createCooldown(stats.ability1Cooldown);
+        this.ability2Cd = createCooldown(stats.ability2Cooldown);
+        this.healCd = createCooldown(8f);
+
+        // Place and Keys
+        this.spawnX = spawnX;
+        this.leftKey = leftKey;
+        this.rightKey = rightKey;
+        this.jumpKey = jumpKey;
+        this.healingKey = healingKey;
+        this.dashKey = dashKey;
+        this.blockKey = blockKey;
+        this.lightAttackKey = lightAttackKey;
+        this.heavyAttackKey = heavyAttackKey;
+        this.ability1Key = ability1Key;
+        this.ability2Key = ability2Key;
+        this.hurtKey = hurtKey;
+        this.deathKey = deathKey;
+        this.respawnKey = respawnKey;
+        this.mouseAttacks = mouseAttacks;
+    }
+
+    private Cooldown createCooldown(float duration) {
+        Cooldown cd = new Cooldown(duration);
+        cooldownLijst.add(cd);
+        return cd;
+    }
+
+    public void reset(float groundY) {
+        x = spawnX;
+        y = groundY + SPRITE_SIZE / 2f;
+        verticalVelocity = 0f;
+        dashTimeLeft = 0f;
+        nextArrowSpeed = ARROW_SPEED;
+        nextArrowPiercing = false;
+        facingLeft = false;
+        isBlocking = false;
+        checkedMeleeAttack = null;
+        meleeHitChecked = false;
+        health = MAX_HEALTH;
+        arrows.clear();
+        // cooldownlijst updater
+        for (Cooldown cd : cooldownLijst) {
+            cd.reset();
+        }
+        animator.setState(CharacterAnimator.State.IDLE);
+
+        stunTimeLeft = 0f;
+        stunDuration = 0.5f;
+        knockbackVelocityX = 0f;
+        blockHeldTime = 0f;
+
+        healEffectTime = -1f;
+        healRequested = false;
+    }
+
+    public void takeDamage(int damage) {
+        takeDamage(damage, AttackType.NORMAL, 0f);
+    }
+
+    public void takeDamage(int damage, AttackType type, float direction) {
+        if (damage <= 0 || health <= 0) {
+            return;
+        }
+        if (isBlocking) {
+            if (type == AttackType.HEAVY) {
+                // heavy breekt de block: alleen stun
+                isBlocking = false;
+                blockHeldTime = 0f;
+                blockCd.start();
+                applyKnockback(direction, 250f, 0.5f);
+            } else if (type == AttackType.ABILITY) {
+                // ability: de helft door de block heen, je blijft blocken
+                health = Math.max(0, health - damage / 2);
+                if (health == 0) {
+                    animator.setState(CharacterAnimator.State.DEATH);
+                }
+            }
+            return;   // NORMAL: helemaal geblokt
+        }
+        health = Math.max(0, health - damage);
+        animator.setState(health == 0 ? CharacterAnimator.State.DEATH : CharacterAnimator.State.HURT);
+    }
+
+    public int getHealth() {
+        return health;
+    }
+
+    public int getMaxHealth() {
+        return MAX_HEALTH;
+    }
+    public boolean isBlocking() {
+        return isBlocking;
+    }
+
+    public void update(float delta, float groundY, float platformX, float platformY,
+                       float platformWidth, float levelWidth) {
+        for (Cooldown cd : cooldownLijst) {
+            cd.update(delta);
+        }
+
+
+        if (animator.isState(CharacterAnimator.State.DEATH)) {
+            if (health > 0 && GameApp.isKeyJustPressed(respawnKey)) {
+                reset(groundY);
+            } else {
+                releaseArrowIfReady(animator.update(delta));
+            }
+            return;
+        }
+
+        if (GameApp.isKeyJustPressed(deathKey)) {
+            animator.setState(CharacterAnimator.State.DEATH);
+            return;
+        }
+        
+        // Healing
+        if (healEffectTime >= 0f) {
+            healEffectTime += delta;
+            if (healEffectTime > HEAL_EFFECT_TIME) {
+                healEffectTime = -1f;
+            }
+        }
+
+        // Stun en knockback
+        boolean stunned = stunTimeLeft > 0f;
+        if (stunned) {
+            float fade = stunTimeLeft / stunDuration;
+            x += knockbackVelocityX * fade * delta;
+            stunTimeLeft -= delta;
+        }
+
+        // Block, niet tijdens stun en max 3 sec hi?
+        boolean wantsToBlock = canBlock && !stunned
+                && GameApp.isKeyPressed(blockKey) && blockHeldTime < MAX_BLOCK_TIME;
+        if (wantsToBlock && blockCd.isReady()) {
+            isBlocking = true;
+            blockHeldTime += delta;
+        } else {
+            if (isBlocking) {
+                blockCd.start();
+            }
+            isBlocking = false;
+            blockHeldTime = 0f;
+        }
+
+        if (isBlocking) {
+            animator.setState(CharacterAnimator.State.BLOCK);
+        } else if (animator.isState(CharacterAnimator.State.BLOCK)) {
+            animator.setState(CharacterAnimator.State.IDLE);
+        }
+
+        boolean canStartAttack = !isBlocking && !stunned
+                && (animator.isState(CharacterAnimator.State.IDLE)
+                || animator.isState(CharacterAnimator.State.WALKING));
+        if (GameApp.isKeyJustPressed(hurtKey)) {
+            takeDamage(10);
+        } else if (canStartAttack && GameApp.isKeyJustPressed(ability1Key) && ability1Cd.isReady()) {
+            ability1Cd.start();
+            useAbility1();
+        } else if (canStartAttack && GameApp.isKeyJustPressed(ability2Key) && ability2Cd.isReady()) {
+            ability2Cd.start();
+            useAbility2();
+        } else if (canStartAttack && GameApp.isKeyJustPressed(heavyAttackKey) && heavyAttackCd.isReady()) {
+            animator.setState(CharacterAnimator.State.HEAVY_ATTACK);
+            nextArrowSpeed = ARROW_SPEED * 1.25f;
+            nextArrowPiercing = false;
+            heavyAttackCd.start();
+        } else if (canStartAttack && lightAttackCd.isReady() && (GameApp.isKeyJustPressed(lightAttackKey)
+                || (mouseAttacks && GameApp.isButtonJustPressed(Input.Buttons.LEFT)))) {
+            animator.setState(CharacterAnimator.State.LIGHT_ATTACK);
+            nextArrowSpeed = ARROW_SPEED;
+            nextArrowPiercing = false;
+            lightAttackCd.start();
+        } else if (canStartAttack && GameApp.isKeyJustPressed(dashKey) && dashCd.isReady() && dashTimeLeft <= 0f) {
+            dashSpeed = DASH_SPEED;
+            animator.setState(CharacterAnimator.State.DASH);
+            dashTimeLeft = DASH_DURATION;
+            dashDirection = facingLeft ? -1f : 1f; // voorwaarde ? waarde_als_waar : waarde_als_onwaar (if-else statement)
+            dashCd.start();
+        } else if (canStartAttack && GameApp.isKeyJustPressed(healingKey) && healCd.isReady()) {
+            healCd.start();
+            healRequested = true;
+        }
+
+        // knockback
+        if (GameApp.isKeyJustPressed(Input.Keys.K)) {
+            applyKnockback(1f, 400f, 0.5f);
+        }
+
+        float moveX = 0f;
+        if (!stunned && !isBlocking) {
+            if (GameApp.isKeyPressed(leftKey)) {
+                moveX -= 1f;
+            }
+            if (GameApp.isKeyPressed(rightKey)) {
+                moveX += 1f;
+            }
+        }
+
+        float feetY = y - SPRITE_SIZE / 2f;
+        boolean grounded = feetY <= groundY || isStandingOnPlatform(feetY, platformX, platformY, platformWidth);
+        if (grounded && !stunned && GameApp.isKeyJustPressed(jumpKey)) {
+            verticalVelocity = JUMP_SPEED;
+        }
+
+
+        if (dashTimeLeft > 0f) {
+            x += dashDirection * dashSpeed * delta;
+            dashTimeLeft -= delta;
+        } else if (moveX != 0f) {
+            x += moveX * SPEED * delta;
+            facingLeft = moveX < 0f;
+        }
+
+        float previousFeetY = feetY;
+        verticalVelocity -= GRAVITY * delta;
+        y += verticalVelocity * delta;
+        feetY = y - SPRITE_SIZE / 2f;
+        if (verticalVelocity <= 0f && previousFeetY >= platformY
+                && feetY <= platformY && overlapsPlatformHorizontally(platformX, platformWidth)) {
+            y = platformY + SPRITE_SIZE / 2f;
+            verticalVelocity = 0f;
+        } else if (feetY <= groundY) {
+            y = groundY + SPRITE_SIZE / 2f;
+            verticalVelocity = 0f;
+        }
+        x = MathUtils.clamp(x, SPRITE_SIZE / 2f, levelWidth - SPRITE_SIZE / 2f);
+
+        if (animator.isState(CharacterAnimator.State.IDLE)
+                || animator.isState(CharacterAnimator.State.WALKING)) {
+            animator.setState(moveX != 0f ? CharacterAnimator.State.WALKING : CharacterAnimator.State.IDLE);
+        }
+        releaseArrowIfReady(animator.update(delta));
+    }
+
+    private void useAbility1() {
+        if (characterType.equals("archer")) {
+            //Piercing shot
+            animator.setState(CharacterAnimator.State.ABILITY_1);
+            nextArrowSpeed = ARROW_SPEED * 1.5f;
+            nextArrowPiercing = true;
+        } else if (characterType.equals("knight")) {
+            // flame sword
+            animator.setState((CharacterAnimator.State.ABILITY_1));
+        }
+    }
+
+    private void useAbility2() {
+        if (characterType.equals("archer")) {
+            //arrow rain
+            animator.setState(CharacterAnimator.State.ABILITY_2);
+        } else if (characterType.equals("knight")) {
+            // shield bash
+            animator.setState(CharacterAnimator.State.ABILITY_2);
+            dashSpeed = BASH_SPEED;
+            dashTimeLeft = BASH_DURATION;
+            dashDirection = facingLeft ? -1f : 1f;
+        }
+    }
+
+
+    public void applyKnockback(float direction, float force, float stunTime) {
+        if (health <= 0) {
+            return;
+        }
+        knockbackVelocityX = direction * force;
+        stunTimeLeft = stunTime;
+        stunDuration = stunTime;
+        dashTimeLeft = 0f;
+        animator.setState((CharacterAnimator.State.HURT));
+    }
+
+    // healing avavailable and effect
+    public boolean consumeHealRequest() {
+        boolean result = healRequested;
+        healRequested = false;
+        return result;
+    }
+
+    public void receiveHeal(int amount) {
+        if (health <= 0) {
+            return;
+        }
+        health = Math.min(MAX_HEALTH, health + amount);
+        healEffectTime = 0f;
+    }
+
+    public boolean hasHealEffect() {
+        return healEffectTime >= 0f;
+    }
+
+    public int getHealPotionFrame() {
+        return Math.min((int) (healEffectTime / 0.08f), 10);
+    }
+
+    // vanaf het moment dat het vloeistof je hit
+    public boolean hasHealGlow() {
+        return healEffectTime >= 0.32f;
+    }
+
+    public int getHealGlowFrame() {
+        return (int) ((healEffectTime - 0.32f) / 0.14f) % 4;
+    }
+
+    public void updateArrows(float delta, float levelWidth) {
+        Iterator<Arrow> iterator = arrows.iterator();
+        while (iterator.hasNext()) {
+            Arrow arrow = iterator.next();
+            arrow.x += arrow.velocityX * delta;
+            if (arrow.x < -40f || arrow.x > levelWidth + 40f) {
+                iterator.remove();
+            }
+        }
+    }
+
+    public void updateDeathAnimation(float delta) {
+        if (animator.isState(CharacterAnimator.State.DEATH)) {
+            animator.update(delta);
+        }
+    }
+
+    public boolean isDeathAnimationFinished() {
+        return animator.isState(CharacterAnimator.State.DEATH) && animator.isFinished();
+    }
+
+    private void releaseArrowIfReady(boolean shouldReleaseArrow) {
+        if (shouldReleaseArrow) {
+            float direction = facingLeft ? -1f : 1f;
+            arrows.add(new Arrow(
+                    x + direction * ARROW_HAND_OFFSET_X,
+                    y - SPRITE_FOOT_OFFSET,
+                    direction * nextArrowSpeed,
+                    nextArrowPiercing
+            ));
+        }
+    }
+
+    private boolean isStandingOnPlatform(float feetY, float platformX, float platformY, float platformWidth) {
+        return Math.abs(feetY - platformY) < 1f && overlapsPlatformHorizontally(platformX, platformWidth);
+    }
+
+    private boolean overlapsPlatformHorizontally(float platformX, float platformWidth) {
+        float playerLeft = x - SPRITE_SIZE * 0.25f;
+        float playerRight = x + SPRITE_SIZE * 0.25f;
+        return playerRight > platformX && playerLeft < platformX + platformWidth;
+    }
+
+    public float getX() {
+        return x;
+    }
+
+    public float getFeetY() {
+        return y - SPRITE_SIZE / 2f;
+    }
+
+    public float getSpriteY() {
+        return y - SPRITE_FOOT_OFFSET;
+    }
+
+    public boolean isFacingLeft() {
+        return facingLeft;
+    }
+
+    public int tryMeleeHit(float targetX) {
+        CharacterAnimator.State state = getMeleeAttackState();
+        if (!"knight".equals(characterType) || state == null) {
+            checkedMeleeAttack = null;
+            meleeHitChecked = false;
+            return 0;
+        }
+        if (state != checkedMeleeAttack) {
+            checkedMeleeAttack = state;
+            meleeHitChecked = false;
+        }
+
+        int hitFrame = getMeleeHitFrame(state);
+        if (meleeHitChecked || animator.getFrame() < hitFrame) {
+            return 0;
+        }
+        meleeHitChecked = true;
+
+        float distance = targetX - x;
+        if (facingLeft != (distance < 0f) || Math.abs(distance) > getMeleeRange(state)) {
+            return 0;
+        }
+        return getMeleeDamage(state);
+    }
+
+    private CharacterAnimator.State getMeleeAttackState() {
+        if (animator.isState(CharacterAnimator.State.LIGHT_ATTACK)) {
+            return CharacterAnimator.State.LIGHT_ATTACK;
+        }
+        if (animator.isState(CharacterAnimator.State.HEAVY_ATTACK)) {
+            return CharacterAnimator.State.HEAVY_ATTACK;
+        }
+        if (animator.isState(CharacterAnimator.State.ABILITY_1)) {
+            return CharacterAnimator.State.ABILITY_1;
+        }
+        if (animator.isState(CharacterAnimator.State.ABILITY_2)) {
+            return CharacterAnimator.State.ABILITY_2;
+        }
+        return null;
+    }
+
+    private int getMeleeHitFrame(CharacterAnimator.State state) {
+        switch (state) {
+            case LIGHT_ATTACK:
+                return 3;
+            case HEAVY_ATTACK:
+                return 5;
+            case ABILITY_1:
+                return 6;
+            case ABILITY_2:
+                return 4;
+            default:
+                return Integer.MAX_VALUE;
+        }
+    }
+
+    private float getMeleeRange(CharacterAnimator.State state) {
+        switch (state) {
+            case LIGHT_ATTACK:
+                return 75f;
+            case HEAVY_ATTACK:
+                return 105f;
+            case ABILITY_1:
+                return 130f;
+            case ABILITY_2:
+                return 90f;
+            default:
+                return 0f;
+        }
+    }
+
+    private int getMeleeDamage(CharacterAnimator.State state) {
+        switch (state) {
+            case LIGHT_ATTACK:
+                return 15;
+            case HEAVY_ATTACK:
+                return 25;
+            case ABILITY_1:
+                return 30;
+            case ABILITY_2:
+                return 20;
+            default:
+                return 0;
+        }
+    }
+
+    public String getAnimationSpritesheet() {
+        return animator.getSpritesheet();
+    }
+
+    public int getAnimationFrame() {
+        return animator.getFrame();
+    }
+
+    public String getAnimationLabel() {
+        return animator.getLabel();
+    }
+
+    public List<Arrow> getArrows() {
+        return arrows;
+    }
+
+    public void consumeArrow(Arrow arrow) {
+        arrows.remove(arrow);
+    }
+}
