@@ -22,7 +22,7 @@ public class YourGameScreen extends ScalableGameScreen {
             new CharacterStats("knight"), 120f, Input.Keys.A, Input.Keys.D, Input.Keys.W,
             Input.Keys.Q, Input.Keys.SHIFT_LEFT, Input.Keys.S,
             Input.Keys.SPACE, Input.Keys.B, Input.Keys.C, Input.Keys.V,
-            Input.Keys.H, Input.Keys.X, Input.Keys.R, true
+            Input.Keys.H, Input.Keys.X, Input.Keys.R,  true
     );
     private final Player player2 = new Player(
             new CharacterStats("archer"), 660f, Input.Keys.LEFT, Input.Keys.RIGHT, Input.Keys.UP,
@@ -101,6 +101,9 @@ public class YourGameScreen extends ScalableGameScreen {
         if (GameApp.isKeyJustPressed(Input.Keys.ESCAPE)
                 && (player1.getHealth() > 0 || player2.getHealth() > 0)) {
             pauseMenu.toggle(getWorldHeight());
+        }
+        if (GameApp.isKeyJustPressed(Input.Keys.F)){
+            GameApp.switchScreen("Level1");
         }
 
         pauseMenu.update(delta);
