@@ -1,8 +1,9 @@
-package nl.saxion.game.yourgamename;
+package nl.saxion.game.DugeonDoul;
 
 import com.badlogic.gdx.Game;
 import com.badlogic.gdx.Input;
 import com.badlogic.gdx.graphics.Color;
+import nl.saxion.game.yourgamename.YourGameScreen;
 import nl.saxion.gameapp.GameApp;
 import nl.saxion.gameapp.screens.ScalableGameScreen;
 
@@ -26,6 +27,8 @@ public class MainMenuScreen extends ScalableGameScreen {
         if (GameApp.isKeyJustPressed(Input.Keys.ENTER)) {
             GameApp.addScreen("YourGameScreen", new YourGameScreen());
             GameApp.switchScreen("YourGameScreen");
+        } if (GameApp.isKeyJustPressed(Input.Keys.K)){
+            GameApp.switchScreen("Karakter");
         }
 //        if (GameApp.isKeyJustPressed(Input.Keys.ENTER)){
 //            GameApp.addScreen("Deathscreen",new Deathscreen());

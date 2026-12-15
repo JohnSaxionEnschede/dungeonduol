@@ -29,8 +29,8 @@ public class BossScreen extends ScalableGameScreen {
         float boxX = getWorldWidth() / 2 - centeredBox.width / 2;
         float boxY = getWorldHeight() / 2 - centeredBox.height / 2;
 
-        if (GameApp.isKeyJustPressed(Input.Keys.ENTER)) {
-            GameApp.switchScreen("MainMenuScreen");
+        if (GameApp.isKeyJustPressed(Input.Keys.F)) {
+            GameApp.switchScreen("Victory");
         }
         // Render the level screen
         GameApp.clearScreen("black");
