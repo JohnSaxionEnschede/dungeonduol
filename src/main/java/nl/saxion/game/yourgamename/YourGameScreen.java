@@ -104,6 +104,7 @@ public class YourGameScreen extends ScalableGameScreen {
         }
         if (GameApp.isKeyJustPressed(Input.Keys.F)){
             GameApp.switchScreen("Level1");
+            return;
         }
 
         pauseMenu.update(delta);

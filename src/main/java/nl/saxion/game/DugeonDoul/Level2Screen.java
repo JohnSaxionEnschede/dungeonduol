@@ -18,6 +18,7 @@ public class Level2Screen extends ScalableGameScreen {
     public void show() {
         centeredBox.width = 400;
         centeredBox.height = 400;
+        GameApp.addFont("basic", "fonts/basic.ttf", 56, true);
         GameApp.addTexture("Level2","Textures/Level2.png");
     }
 

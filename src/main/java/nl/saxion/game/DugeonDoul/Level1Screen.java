@@ -11,13 +11,8 @@ public class Level1Screen extends ScalableGameScreen{
     String randomBackgroundColor = "black";
     Box centeredBox = new Box();
 
-    /**
-     * Creates a new scalable game screen with a {@link FitViewport}
-     * configured to the given world size.
-     *
-     * @param worldWidth  the width of the virtual game world, in world units
-     * @param worldHeight the height of the virtual game world, in world units
-     */
+
+
     public Level1Screen() {
         super(1280, 720);
     }
@@ -27,6 +22,7 @@ public class Level1Screen extends ScalableGameScreen{
 public void show() {
     centeredBox.width = 400;
     centeredBox.height = 400;
+    GameApp.addFont("basic", "fonts/basic.ttf", 56, true);
     GameApp.addTexture("level1","Textures/level1.png");
 }
 
@@ -52,7 +48,7 @@ public void render(float delta) {
 @Override
 public void hide() {
     GameApp.disposeFont("basic");
-    GameApp.disposeTexture("Level1");
+    GameApp.disposeTexture("level1");
 }
 
 }
