@@ -63,7 +63,7 @@ public class Player {
     private static final float BASH_DURATION = 0.2f;
     private static final float SPEED = 260f;
     private static final float ARROW_SPEED = 620f;
-    public static final float SPRITE_SIZE = 200f;
+    public static final float SPRITE_SIZE = 400f;
     private static final int MAX_HEALTH = 100;
     private static final float GRAVITY = 1500f;
     private static final float JUMP_SPEED = 700f;
@@ -563,13 +563,13 @@ public class Player {
     private float getMeleeRange(CharacterAnimator.State state) {
         switch (state) {
             case LIGHT_ATTACK:
-                return 75f;
+                return 150f;
             case HEAVY_ATTACK:
-                return 105f;
+                return 210f;
             case ABILITY_1:
-                return 130f;
+                return 260f;
             case ABILITY_2:
-                return 90f;
+                return 180f;
             default:
                 return 0f;
         }

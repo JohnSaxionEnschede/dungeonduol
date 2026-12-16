@@ -4,9 +4,9 @@ import nl.saxion.gameapp.GameApp;
 
 // hi
 final class GreatswordSkeleton {
-    private static final float SPRITE_SIZE = 200f;
+    private static final float SPRITE_SIZE = 400f;
     private static final float MOVE_SPEED = 90f;
-    private static final float ATTACK_VERTICAL_RANGE = 65f;
+    private static final float ATTACK_VERTICAL_RANGE = 130f;
     private static final float ATTACK_COOLDOWN = 1.4f;
     private static final float KNOCKBACK_FORCE = 300f;
     private static final float KNOCKBACK_DURATION = 0.25f;
@@ -16,9 +16,9 @@ final class GreatswordSkeleton {
     private enum Animation {
         IDLE("greatswordSkeletonIdle", 6, 0.13f, true, -1),
         WALK("greatswordSkeletonWalk", 9, 0.09f, true, -1),
-        ATTACK_1("greatswordSkeletonAttack1", 9, 0.1f, false, 5, 120f),
-        ATTACK_2("greatswordSkeletonAttack2", 12, 0.1f, false, 7, 220f),
-        ATTACK_3("greatswordSkeletonAttack3", 8, 0.1f, false, 5, 100f),
+        ATTACK_1("greatswordSkeletonAttack1", 9, 0.1f, false, 5, 240f),
+        ATTACK_2("greatswordSkeletonAttack2", 12, 0.1f, false, 7, 440f),
+        ATTACK_3("greatswordSkeletonAttack3", 8, 0.1f, false, 5, 200f),
         HURT("greatswordSkeletonHurt", 4, 0.12f, false, -1),
         DEATH("greatswordSkeletonDeath", 4, 0.18f, false, -1);
 

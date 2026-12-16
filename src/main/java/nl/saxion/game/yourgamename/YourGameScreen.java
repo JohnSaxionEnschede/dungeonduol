@@ -164,8 +164,8 @@ public class YourGameScreen extends ScalableGameScreen {
             }
             for (Player.Arrow arrow : new ArrayList<>(player.getArrows())) {
                 if (!arrow.hasHit(greatswordSkeleton)
-                        && Math.abs(arrow.getX() - greatswordSkeleton.getX()) <= 55f
-                        && Math.abs(arrow.getY() - greatswordSkeleton.getSpriteY(GROUND_Y)) <= 45f) {
+                        && Math.abs(arrow.getX() - greatswordSkeleton.getX()) <= 110f
+                        && Math.abs(arrow.getY() - greatswordSkeleton.getSpriteY(GROUND_Y)) <= 90f) {
                     greatswordSkeleton.takeDamage(arrow.isPiercing() ? 25 : 15,
                             Math.signum(arrow.getVelocityX()));
                     if (arrow.registerHit(greatswordSkeleton)) {
@@ -308,7 +308,7 @@ public class YourGameScreen extends ScalableGameScreen {
         if (greatswordSkeleton.getHealth() > 0) {
             float skeletonBarWidth = 100f;
             float skeletonBarX = greatswordSkeleton.getX() - skeletonBarWidth / 2f;
-            float skeletonBarY = GROUND_Y + 130f;
+            float skeletonBarY = GROUND_Y + 260f;
             GameApp.drawRect(skeletonBarX, skeletonBarY, skeletonBarWidth, 10f, "slate-950");
             GameApp.drawRect(skeletonBarX + 2f, skeletonBarY + 2f,
                     (skeletonBarWidth - 4f) * greatswordSkeleton.getHealth()
