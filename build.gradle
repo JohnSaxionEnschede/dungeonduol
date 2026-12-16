@@ -12,6 +12,16 @@ repositories {
 
 dependencies {
     implementation group: 'io.gitlab.evertduipmans', name: 'saxiongameapp', version: 'latest.release'
+
+    // tests: de echte NetClient tegen de echte server
+    testImplementation project(':server')
+    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+test {
+    useJUnitPlatform()
 }
 
 application {

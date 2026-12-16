@@ -87,6 +87,29 @@ public class CharacterAnimator {
         }
     }
 
+    public State getState() {
+        return state;
+    }
+
+    public float getAnimationTime() {
+        return animationTime;
+    }
+
+    // Multiplayer: neem de animatie over van de andere speler (geen overgangen, geen pijlen)
+    public void applyNetworkState(State nextState, float time) {
+        if (!clips.containsKey(nextState)) {
+            return;
+        }
+        state = nextState;
+        animationTime = time;
+        AnimationClip clip = clips.get(state);
+        if (clip.loops) {
+            frame = (int) (animationTime / clip.frameDuration) % clip.frameCount;
+        } else {
+            frame = Math.min((int) (animationTime / clip.frameDuration), clip.frameCount - 1);
+        }
+    }
+
     public boolean update(float delta) {
         AnimationClip clip = clips.get(state);
         animationTime += delta;
