@@ -2,14 +2,15 @@ package nl.saxion.game.yourgamename;
 
 import nl.saxion.gameapp.GameApp;
 
-// hi
-final class GreatswordSkeleton {
+public final class GreatswordSkeleton {
     private static final float SPRITE_SIZE = 200f;
     private static final float MOVE_SPEED = 90f;
     private static final float ATTACK_VERTICAL_RANGE = 65f;
     private static final float ATTACK_COOLDOWN = 1.4f;
     private static final float KNOCKBACK_FORCE = 300f;
     private static final float KNOCKBACK_DURATION = 0.25f;
+    private static final float DEATH_KNOCKBACK_FORCE = 180f;
+    private static final float DEATH_KNOCKBACK_DURATION = 0.2f;
     private static final int MAX_HEALTH = 100;
     private static final int ATTACK_DAMAGE = 15;
 
@@ -49,6 +50,7 @@ final class GreatswordSkeleton {
     }
 
     private final int maxHealth = MAX_HEALTH;
+    private float spawnX;
     private float x;
     private float animationTime;
     private float attackCooldown;
@@ -62,11 +64,39 @@ final class GreatswordSkeleton {
     private boolean attackHit;
     private Animation animation = Animation.IDLE;
 
-    GreatswordSkeleton(float x) {
-        this.x = x;
+    public GreatswordSkeleton(float x) {
+        spawnX = x;
+        reset();
     }
 
-    void reset(float spawnX) {
+    public static void loadAssets() {
+        GameApp.addSpriteSheet("greatswordSkeletonIdle",
+                "sprites/greatsword-skeleton/Greatsword_Skeleton_Idle.png", 100, 100);
+        GameApp.addSpriteSheet("greatswordSkeletonWalk",
+                "sprites/greatsword-skeleton/Greatsword_Skeleton_Walk.png", 100, 100);
+        GameApp.addSpriteSheet("greatswordSkeletonAttack1",
+                "sprites/greatsword-skeleton/Greatsword_Skeleton_Attack01.png", 100, 100);
+        GameApp.addSpriteSheet("greatswordSkeletonAttack2",
+                "sprites/greatsword-skeleton/Greatsword_Skeleton_Attack02.png", 100, 100);
+        GameApp.addSpriteSheet("greatswordSkeletonAttack3",
+                "sprites/greatsword-skeleton/Greatsword_Skeleton_Attack03.png", 100, 100);
+        GameApp.addSpriteSheet("greatswordSkeletonHurt",
+                "sprites/greatsword-skeleton/Greatsword_Skeleton_Hurt.png", 100, 100);
+        GameApp.addSpriteSheet("greatswordSkeletonDeath",
+                "sprites/greatsword-skeleton/Greatsword_Skeleton_Death.png", 100, 100);
+    }
+
+    public static void disposeAssets() {
+        GameApp.disposeSpritesheet("greatswordSkeletonIdle");
+        GameApp.disposeSpritesheet("greatswordSkeletonWalk");
+        GameApp.disposeSpritesheet("greatswordSkeletonAttack1");
+        GameApp.disposeSpritesheet("greatswordSkeletonAttack2");
+        GameApp.disposeSpritesheet("greatswordSkeletonAttack3");
+        GameApp.disposeSpritesheet("greatswordSkeletonHurt");
+        GameApp.disposeSpritesheet("greatswordSkeletonDeath");
+    }
+
+    public void reset() {
         x = spawnX;
         health = MAX_HEALTH;
         attackCooldown = 0f;
@@ -75,20 +105,25 @@ final class GreatswordSkeleton {
         knockbackDuration = 0f;
         nextAttack = 0;
         facingLeft = true;
-        setAnimation(Animation.IDLE);
+        animation = Animation.IDLE;
+        animationTime = 0f;
+        frame = 0;
+        attackHit = false;
     }
 
-    void update(float delta, float groundY, Player... players) {
+    public void reset(float spawnX) {
+        this.spawnX = spawnX;
+        reset();
+    }
+
+    public void update(float delta, float groundY, Player... players) {
         if (health <= 0) {
+            updateKnockback(delta);
             updateAnimation(delta);
             return;
         }
 
-        if (knockbackTimeLeft > 0f) {
-            float knockbackFade = knockbackTimeLeft / knockbackDuration;
-            x += knockbackVelocityX * knockbackFade * delta;
-            knockbackTimeLeft = Math.max(0f, knockbackTimeLeft - delta);
-        }
+        updateKnockback(delta);
 
         attackCooldown = Math.max(0f, attackCooldown - delta);
         if (animation == Animation.HURT) {
@@ -124,6 +159,14 @@ final class GreatswordSkeleton {
             updateAttack(delta, target, groundY);
         } else {
             updateAnimation(delta);
+        }
+    }
+
+    private void updateKnockback(float delta) {
+        if (knockbackTimeLeft > 0f) {
+            float knockbackFade = knockbackTimeLeft / knockbackDuration;
+            x += knockbackVelocityX * knockbackFade * delta;
+            knockbackTimeLeft = Math.max(0f, knockbackTimeLeft - delta);
         }
     }
 
@@ -209,22 +252,29 @@ final class GreatswordSkeleton {
         }
     }
 
-    void takeDamage(int damage) {
+    public void takeDamage(int damage) {
         takeDamage(damage, 0f);
     }
 
-    void takeDamage(int damage, float knockbackDirection) {
+    public void takeDamage(int damage, float knockbackDirection) {
         if (damage <= 0 || health <= 0) {
             return;
         }
         health = Math.max(0, health - damage);
         setAnimation(health == 0 ? Animation.DEATH : Animation.HURT);
-        if (health > 0) {
+        if (health == 0) {
+            float direction = knockbackDirection == 0f
+                    ? (facingLeft ? 1f : -1f)
+                    : knockbackDirection;
+            knockbackVelocityX = Math.signum(direction) * DEATH_KNOCKBACK_FORCE;
+            knockbackTimeLeft = DEATH_KNOCKBACK_DURATION;
+            knockbackDuration = DEATH_KNOCKBACK_DURATION;
+        } else {
             applyKnockback(knockbackDirection, KNOCKBACK_FORCE, KNOCKBACK_DURATION);
         }
     }
 
-    void applyKnockback(float direction, float force, float duration) {
+    public void applyKnockback(float direction, float force, float duration) {
         if (health <= 0 || direction == 0f || force <= 0f || duration <= 0f) {
             return;
         }
@@ -233,7 +283,7 @@ final class GreatswordSkeleton {
         knockbackDuration = duration;
     }
 
-    void draw(float groundY) {
+    public void draw(float groundY) {
         GameApp.drawSpritesheetFrameCentered(
                 animation.spritesheet,
                 0,
@@ -248,19 +298,19 @@ final class GreatswordSkeleton {
         );
     }
 
-    float getX() {
+    public float getX() {
         return x;
     }
 
-    float getSpriteY(float groundY) {
+    public float getSpriteY(float groundY) {
         return groundY + SPRITE_SIZE * 0.07f;
     }
 
-    int getHealth() {
+    public int getHealth() {
         return health;
     }
 
-    int getMaxHealth() {
+    public int getMaxHealth() {
         return maxHealth;
     }
 }
