@@ -13,6 +13,7 @@ public final class GreatswordSkeleton {
     private static final float DEATH_KNOCKBACK_DURATION = 0.2f;
     private static final int MAX_HEALTH = 100;
     private static final int ATTACK_DAMAGE = 15;
+    private static final float STUN_STARS_FRAME_TIME = 0.07f;
 
     private enum Animation {
         IDLE("greatswordSkeletonIdle", 6, 0.13f, true, -1),
@@ -57,6 +58,8 @@ public final class GreatswordSkeleton {
     private float knockbackVelocityX;
     private float knockbackTimeLeft;
     private float knockbackDuration;
+    private float stunTimeLeft;
+    private float stunDuration;
     private int health = MAX_HEALTH;
     private int frame;
     private int nextAttack;
@@ -103,6 +106,8 @@ public final class GreatswordSkeleton {
         knockbackVelocityX = 0f;
         knockbackTimeLeft = 0f;
         knockbackDuration = 0f;
+        stunTimeLeft = 0f;
+        stunDuration = 0f;
         nextAttack = 0;
         facingLeft = true;
         animation = Animation.IDLE;
@@ -126,6 +131,15 @@ public final class GreatswordSkeleton {
         updateKnockback(delta);
 
         attackCooldown = Math.max(0f, attackCooldown - delta);
+        // gestund (shield bash): niet lopen en niet aanvallen
+        if (stunTimeLeft > 0f) {
+            stunTimeLeft = Math.max(0f, stunTimeLeft - delta);
+            if (animation != Animation.HURT) {
+                setAnimation(Animation.IDLE);
+            }
+            updateAnimation(delta);
+            return;
+        }
         if (animation == Animation.HURT) {
             updateAnimation(delta);
             return;
@@ -295,6 +309,18 @@ public final class GreatswordSkeleton {
         knockbackDuration = duration;
     }
 
+    public void stun(float duration) {
+        if (health <= 0 || duration <= 0f) {
+            return;
+        }
+        stunTimeLeft = duration;
+        stunDuration = duration;
+    }
+
+    public boolean isStunned() {
+        return health > 0 && stunTimeLeft > 0f;
+    }
+
     public void draw(float groundY) {
         GameApp.drawSpritesheetFrameCentered(
                 animation.spritesheet,
@@ -308,6 +334,13 @@ public final class GreatswordSkeleton {
                 facingLeft,
                 false
         );
+        if (isStunned()) {
+            float timeStunned = stunDuration - stunTimeLeft;
+            int starsFrame = (int) (timeStunned / STUN_STARS_FRAME_TIME) % 8;   // 8 plaatjes, blijft rondgaan
+            GameApp.drawSpritesheetFrameCentered("stunStars", 0, starsFrame,
+                    x, getSpriteY(groundY) + 50f,
+                    SPRITE_SIZE, SPRITE_SIZE, 0f, false, false);
+        }
     }
 
     public float getX() {

@@ -36,6 +36,7 @@ public class YourGameScreen extends ScalableGameScreen {
             new GreatswordSkeleton(1800f),
             new GreatswordSkeleton(3000f)
     };
+    private static final float SHIELD_BASH_STUN_TIME = 1.0f;   // hoe lang een skeleton gestund is
     private static final float BARRAGE_FRAME_TIME = 0.07f;   // 14 plaatjes ≈ 1 sec
     private static final int BARRAGE_DAMAGE = 30;
     private static final float BARRAGE_RADIUS = 120f;   // hoe breed de pijlenregen is
@@ -120,22 +121,16 @@ public class YourGameScreen extends ScalableGameScreen {
             if (player2.consumeHealRequest()) {
                 player1.receiveHeal(Player.HEAL_AMOUNT);
             }
-            if (player1.consumeBarrageRequest()) {
-                startBarrage(player2);
+            for (GreatswordSkeleton skeleton : greatswordSkeletons) {
+                skeleton.update(delta, GROUND_Y, player1, player2);
             }
-            if (player2.consumeBarrageRequest()) {
+            if (player1.consumeBarrageRequest()) {
                 startBarrage(player1);
             }
-            updateBarrage(delta);
-            if (!barrageHit && barrageTime >= 4 * BARRAGE_FRAME_TIME) {
-                barrageHit = true;
-                for (GreatswordSkeleton skeleton : greatswordSkeletons) {
-                    if (skeleton.getHealth() > 0
-                            && Math.abs(skeleton.getX() - barrageX) <= BARRAGE_RADIUS) {
-                        skeleton.takeDamage(BARRAGE_DAMAGE);
-                    }
-                }
+            if (player2.consumeBarrageRequest()) {
+                startBarrage(player2);
             }
+            updateBarrage(delta);
             handleSkeletonArrowHits();
         } else {
             updateDeadPlayerAnimations(delta);
@@ -180,6 +175,9 @@ public class YourGameScreen extends ScalableGameScreen {
                 if (meleeDamage > 0) {
                     skeleton.takeDamage(meleeDamage,
                             skeleton.getX() < player.getX() ? -1f : 1f);
+                    if (player.isShieldBashing()) {
+                        skeleton.stun(SHIELD_BASH_STUN_TIME);
+                    }
                 }
                 for (Player.Arrow arrow : new ArrayList<>(player.getArrows())) {
                     if (!arrow.hasHit(skeleton)
@@ -228,9 +226,11 @@ public class YourGameScreen extends ScalableGameScreen {
         // plaatje 4: de pijlen raken de grond
         if (!barrageHit && barrageTime >= 4 * BARRAGE_FRAME_TIME) {
             barrageHit = true;
-            if (barrageTarget.getHealth() > 0
-                    && Math.abs(barrageTarget.getX() - barrageX) <= 120f) {
-                barrageTarget.takeDamage(BARRAGE_DAMAGE);
+            for (GreatswordSkeleton skeleton : greatswordSkeletons) {
+                if (skeleton.getHealth() > 0
+                        && Math.abs(skeleton.getX() - barrageX) <= BARRAGE_RADIUS) {
+                    skeleton.takeDamage(BARRAGE_DAMAGE);
+                }
             }
         }
         if (barrageTime >= 14 * BARRAGE_FRAME_TIME) {
@@ -362,7 +362,7 @@ public class YourGameScreen extends ScalableGameScreen {
         }
         if (player.hasStunStars()) {
             GameApp.drawSpritesheetFrameCentered("stunStars", 0, player.getStunStarsFrame(),
-                    player.getX(), player.getSpriteY() + 100f,
+                    player.getX(), player.getSpriteY() + 50f,
                     Player.SPRITE_SIZE, Player.SPRITE_SIZE, 0f, false, false);
         }
     }

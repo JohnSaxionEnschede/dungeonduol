@@ -530,6 +530,11 @@ public class Player {
         return facingLeft;
     }
 
+    public boolean isShieldBashing() {
+        return "knight".equals(characterType)
+                && animator.isState(CharacterAnimator.State.ABILITY_2);
+    }
+
     public int tryMeleeHit(Object target, float targetX) {
         CharacterAnimator.State state = getMeleeAttackState();
         if (!"knight".equals(characterType) || state == null) {
