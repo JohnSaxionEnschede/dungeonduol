@@ -29,6 +29,8 @@ public class Victory extends ScalableGameScreen {
         // When the user presses enter, go to the next screen hi
         if (GameApp.isKeyJustPressed(Input.Keys.F)) {
             GameApp.switchScreen("MainMenuScreen");
+        } if (GameApp.isKeyJustPressed(Input.Keys.L)){
+            GameApp.switchScreen("LevelSelection");
         }
 
 

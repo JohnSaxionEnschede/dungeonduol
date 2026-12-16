@@ -35,6 +35,9 @@ public class MainMenuScreen extends ScalableGameScreen {
         } else if(GameApp.isKeyJustPressed(Input.Keys.L)){
             GameApp.addScreen("LoadScreen", new LoadScreen());
             GameApp.switchScreen("LoadScreen");
+        } if (GameApp.isKeyJustPressed(Input.Keys.P)){
+            GameApp.addScreen("LevelSelection", new LevelSelection());
+        GameApp.switchScreen("LevelSelection");
         }
 //        if (GameApp.isKeyJustPressed(Input.Keys.ENTER)){
 //            GameApp.addScreen("Deathscreen",new Deathscreen());

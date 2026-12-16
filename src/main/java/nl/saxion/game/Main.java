@@ -22,6 +22,7 @@ public class Main {
         GameApp.addScreen("LoadScreen", new LoadScreen());
         GameApp.addScreen("Shop", new LoadScreen());
         GameApp.addScreen("Karakter", new KarakterScreen());
+        GameApp.addScreen("LevelSelection", new LevelSelection());
 
 
 
