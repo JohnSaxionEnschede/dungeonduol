@@ -10,7 +10,7 @@ public class AnimationClip {
     float releaseTime;
     String label;
 
-    // hi
+    //sup
 
     public AnimationClip(String spritesheet, int frameCount, float frameDuration, boolean loops,
                          float releaseTime, String label) {

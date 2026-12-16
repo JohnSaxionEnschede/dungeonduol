@@ -5,7 +5,7 @@ import com.badlogic.gdx.math.MathUtils;
 import nl.saxion.gameapp.GameApp;
 
 /** Stofwolkje dat onder de hoeken van een titelbord opstuift als het landt. */
-final class MenuDust {
+public final class MenuDust {
     private static final int COUNT = 28;
 
     // posities relatief ten opzichte van het midden van het menu
@@ -17,14 +17,14 @@ final class MenuDust {
     private final float[] size = new float[COUNT];
     private final Color color = new Color();
 
-    void clear() {
+    public void clear() {
         for (int i = 0; i < COUNT; i++) {
             life[i] = 0f;
         }
     }
 
     /** Spawnt stof onder de linker- en rechterhoek van een bord met halve breedte halfWidth. */
-    void spawn(float halfWidth, float bottomY) {
+    public void spawn(float halfWidth, float bottomY) {
         for (int i = 0; i < COUNT; i++) {
             boolean leftSide = i % 2 == 0;
             x[i] = leftSide ? -halfWidth + MathUtils.random(0f, 80f) : halfWidth - MathUtils.random(0f, 80f);
@@ -36,7 +36,7 @@ final class MenuDust {
         }
     }
 
-    void update(float delta) {
+    public void update(float delta) {
         for (int i = 0; i < COUNT; i++) {
             if (life[i] <= 0f) continue;
             life[i] -= delta;
@@ -48,7 +48,7 @@ final class MenuDust {
         }
     }
 
-    void draw(float centerX, float centerY, float alpha) {
+    public void draw(float centerX, float centerY, float alpha) {
         for (int i = 0; i < COUNT; i++) {
             if (life[i] <= 0f) continue;
             color.set(0.80f, 0.78f, 0.72f, Math.min(1f, life[i]) * 0.55f * alpha);

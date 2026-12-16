@@ -1,21 +1,21 @@
 package nl.saxion.game.yourgamename;
 
 /** Laat een titelbord van boven vallen met zwaartekracht en een kleine stuiter. */
-final class MenuDrop {
+public final class MenuDrop {
     private static final float GRAVITY = 3200f;
 
     private float y;
     private float velocity;
     private boolean landed;
 
-    void reset(float startY) {
+    public void reset(float startY) {
         y = startY;
         velocity = 0f;
         landed = false;
     }
 
     /** @return true op het frame waarin het bord voor het eerst landt */
-    boolean update(float delta, float targetY) {
+    public boolean update(float delta, float targetY) {
         if (landed && velocity == 0f) {
             return false;
         }
@@ -35,11 +35,11 @@ final class MenuDrop {
         return justLanded;
     }
 
-    float getY() {
+    public float getY() {
         return y;
     }
 
-    boolean isLanded() {
+    public boolean isLanded() {
         return landed;
     }
 }

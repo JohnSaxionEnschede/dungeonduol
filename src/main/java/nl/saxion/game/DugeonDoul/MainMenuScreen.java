@@ -1,7 +1,11 @@
-package nl.saxion.game.yourgamename;
+package nl.saxion.game.DugeonDoul;
 
 import com.badlogic.gdx.Input;
 import com.badlogic.gdx.math.MathUtils;
+import nl.saxion.game.yourgamename.MenuDrop;
+import nl.saxion.game.yourgamename.MenuDust;
+import nl.saxion.game.yourgamename.StoneMenuStyle;
+import nl.saxion.game.yourgamename.YourGameScreen;
 import nl.saxion.gameapp.GameApp;
 import nl.saxion.gameapp.screens.ScalableGameScreen;
 
@@ -125,6 +129,25 @@ public class MainMenuScreen extends ScalableGameScreen {
     private boolean handleInput() {
         if (!menuReady()) {
             return false;
+        }
+
+        // sneltoetsen naar de andere schermen (uit main)
+        if (GameApp.isKeyJustPressed(Input.Keys.K)) {
+            GameApp.addScreen("Karakter", new KarakterScreen());
+            GameApp.switchScreen("Karakter");
+            return true;
+        } else if (GameApp.isKeyJustPressed(Input.Keys.B)) {
+            GameApp.addScreen("Shop", new Shop());
+            GameApp.switchScreen("Shop");
+            return true;
+        } else if (GameApp.isKeyJustPressed(Input.Keys.L)) {
+            GameApp.addScreen("LoadScreen", new LoadScreen());
+            GameApp.switchScreen("LoadScreen");
+            return true;
+        } else if (GameApp.isKeyJustPressed(Input.Keys.P)) {
+            GameApp.addScreen("LevelSelection", new LevelSelection());
+            GameApp.switchScreen("LevelSelection");
+            return true;
         }
 
         if (GameApp.isKeyJustPressed(Input.Keys.DOWN) || GameApp.isKeyJustPressed(Input.Keys.S)) {

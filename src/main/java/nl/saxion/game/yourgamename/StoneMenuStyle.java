@@ -8,9 +8,9 @@ import nl.saxion.gameapp.GameApp;
  * Gedeelde stenen menustijl (titelbord, knoppen, torches) voor het startscherm en het pauzemenu.
  * Alle tekenmethodes hebben een alpha (0..1) zodat een menu in en uit kan faden.
  */
-final class StoneMenuStyle {
-    static final Color TEXT = new Color(0.94f, 0.89f, 0.74f, 1f);
-    static final Color TEXT_HOVER = new Color(1f, 0.93f, 0.62f, 1f);
+public final class StoneMenuStyle {
+    public static final Color TEXT = new Color(0.94f, 0.89f, 0.74f, 1f);
+    public static final Color TEXT_HOVER = new Color(1f, 0.93f, 0.62f, 1f);
 
     private static final Color STONE_EDGE = new Color(0.10f, 0.11f, 0.10f, 1f);
     private static final Color STONE_DARK = new Color(0.22f, 0.24f, 0.22f, 1f);
@@ -34,7 +34,7 @@ final class StoneMenuStyle {
 
     // ---------------- Titelbord ----------------
 
-    static void drawPlate(float cx, float cy, float w, float h, float time, float alpha) {
+    public static void drawPlate(float cx, float cy, float w, float h, float time, float alpha) {
         float x = cx - w / 2f;
         float y = cy - h / 2f;
 
@@ -108,7 +108,7 @@ final class StoneMenuStyle {
 
     // ---------------- Knoppen + torches ----------------
 
-    static void drawButton(float cx, float cy, float w, float h, float hover, float time, float alpha) {
+    public static void drawButton(float cx, float cy, float w, float h, float hover, float time, float alpha) {
         // warme gloed achter de geselecteerde knop
         if (hover > 0.01f) {
             drawPill(cx, cy, w + 60f, h + 34f, fade(1f, 0.55f, 0.15f, 0.22f * hover, alpha));
@@ -160,11 +160,11 @@ final class StoneMenuStyle {
     // ---------------- Tekst ----------------
 
     /** Tekstkleur van een knop: lichter naarmate hij meer geselecteerd is. */
-    static Color buttonTextColor(float hover) {
+    public static Color buttonTextColor(float hover) {
         return mix(TEXT, TEXT_HOVER, hover);
     }
 
-    static void drawShadowText(String font, String text, float x, float y, Color color,
+    public static void drawShadowText(String font, String text, float x, float y, Color color,
                                float offset, float scale, float alpha) {
         GameApp.getFont(font).getData().setScale(scale);
         GameApp.drawTextCentered(font, text, x + offset, y - offset, fade(TEXT_SHADOW, alpha));
