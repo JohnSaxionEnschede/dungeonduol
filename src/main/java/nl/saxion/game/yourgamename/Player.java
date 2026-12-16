@@ -26,7 +26,7 @@ public class Player {
             this.y = y;
             this.velocityX = velocityX;
             this.piercing = piercing;
-            this.hitsLeft = 2;
+            this.hitsLeft = piercing ? 2 : 1;
         }
 
         public float getX() {
@@ -122,7 +122,7 @@ public class Player {
     private final Set<Object> meleeHitTargets =
             Collections.newSetFromMap(new IdentityHashMap<>());
 
-    //Dash & Bash
+    //Dash & Bash & Heal & Block
     private float dashTimeLeft = 0f;
     private float dashDirection;
     private float dashSpeed = DASH_SPEED;
@@ -132,7 +132,8 @@ public class Player {
     private float blockHeldTime = 0f;
     private boolean healRequested;
     private float healEffectTime = -1f;
-
+    private boolean barrageRequested;
+    private boolean showStunStars;
 
     public Player(CharacterStats stats, float spawnX, int leftKey, int rightKey, int jumpKey,
                   int healingKey, int dashKey, int blockKey,
@@ -182,6 +183,7 @@ public class Player {
         nextArrowPiercing = false;
         facingLeft = false;
         isBlocking = false;
+        showStunStars = false;
         checkedMeleeAttack = null;
         meleeHitChecked = false;
         meleeHitTargets.clear();
@@ -217,6 +219,7 @@ public class Player {
                 blockHeldTime = 0f;
                 blockCd.start();
                 applyKnockback(direction, 250f, 0.5f);
+                showStunStars = true;
             } else if (type == AttackType.ABILITY) {
                 // ability: de helft door de block heen, je blijft blocken
                 health = Math.max(0, health - damage / 2);
@@ -239,6 +242,15 @@ public class Player {
     }
     public boolean isBlocking() {
         return isBlocking;
+    }
+
+    public boolean hasStunStars() {
+        return showStunStars && stunTimeLeft > 0f;
+    }
+
+    public int getStunStarsFrame() {
+        float timeStunned = stunDuration - stunTimeLeft;
+        return (int) (timeStunned / 0.07f) % 8;   // 8 plaatjes, blijft rondgaan
     }
 
     public void update(float delta, float groundY, float platformX, float platformY,
@@ -398,6 +410,7 @@ public class Player {
         if (characterType.equals("archer")) {
             //arrow rain
             animator.setState(CharacterAnimator.State.ABILITY_2);
+            barrageRequested = true;
         } else if (characterType.equals("knight")) {
             // shield bash
             animator.setState(CharacterAnimator.State.ABILITY_2);
@@ -412,11 +425,18 @@ public class Player {
         if (health <= 0) {
             return;
         }
+        showStunStars = false;
         knockbackVelocityX = direction * force;
         stunTimeLeft = stunTime;
         stunDuration = stunTime;
         dashTimeLeft = 0f;
         animator.setState((CharacterAnimator.State.HURT));
+    }
+
+    public boolean consumeBarrageRequest() {
+        boolean result = barrageRequested;
+        barrageRequested = false;
+        return result;
     }
 
     // healing avavailable and effect

@@ -36,6 +36,13 @@ public class YourGameScreen extends ScalableGameScreen {
             new GreatswordSkeleton(1800f),
             new GreatswordSkeleton(3000f)
     };
+    private static final float BARRAGE_FRAME_TIME = 0.07f;   // 14 plaatjes ≈ 1 sec
+    private static final int BARRAGE_DAMAGE = 30;
+    private static final float BARRAGE_RADIUS = 120f;   // hoe breed de pijlenregen is
+    private float barrageTime = -1f;                          // -1 = geen barrage bezig
+    private float barrageX;
+    private boolean barrageHit;
+    private GreatswordSkeleton barrageTarget;
 
     public YourGameScreen() {
         super(1280, 720);
@@ -62,6 +69,7 @@ public class YourGameScreen extends ScalableGameScreen {
         GameApp.addSpriteSheet("archerDeath", "sprites/archer/Archer_Death.png", 100, 100);
         GameApp.addSpriteSheet("archerAbility1", "sprites/archer/Archer_FireBow.png", 100, 100);
         GameApp.addSpriteSheet("archerAbility2", "sprites/archer/Archer_Airstrike.png", 100, 100);
+        GameApp.addSpriteSheet("archerBarrage", "sprites/archer/Archer_Barrage.png", 100, 100);
         GameApp.addTexture("piercingArrow", "sprites/archer/Arrow02.png",
                 com.badlogic.gdx.graphics.Texture.TextureFilter.Nearest);
 
@@ -77,9 +85,10 @@ public class YourGameScreen extends ScalableGameScreen {
         GameApp.addSpriteSheet("knightHurt", "sprites.knight/Knight_Hurt.png", 100, 100);
         GameApp.addSpriteSheet("knightDeath", "sprites.knight/Knight_Death.png", 100, 100);
 
-        // healing
+        // healing & stars
         GameApp.addSpriteSheet("healPotion", "sprites.effects/Healing_Potion.png", 100, 100);
         GameApp.addSpriteSheet("healGlow", "sprites.effects/Priest_Heal_effect.png", 100, 100);
+        GameApp.addSpriteSheet("stunStars", "sprites.effects/Stun_Stars.png", 100, 100);
 
         GreatswordSkeleton.loadAssets();
 
@@ -111,8 +120,21 @@ public class YourGameScreen extends ScalableGameScreen {
             if (player2.consumeHealRequest()) {
                 player1.receiveHeal(Player.HEAL_AMOUNT);
             }
-            for (GreatswordSkeleton skeleton : greatswordSkeletons) {
-                skeleton.update(delta, GROUND_Y, player1, player2);
+            if (player1.consumeBarrageRequest()) {
+                startBarrage(player2);
+            }
+            if (player2.consumeBarrageRequest()) {
+                startBarrage(player1);
+            }
+            updateBarrage(delta);
+            if (!barrageHit && barrageTime >= 4 * BARRAGE_FRAME_TIME) {
+                barrageHit = true;
+                for (GreatswordSkeleton skeleton : greatswordSkeletons) {
+                    if (skeleton.getHealth() > 0
+                            && Math.abs(skeleton.getX() - barrageX) <= BARRAGE_RADIUS) {
+                        skeleton.takeDamage(BARRAGE_DAMAGE);
+                    }
+                }
             }
             handleSkeletonArrowHits();
         } else {
@@ -172,6 +194,47 @@ public class YourGameScreen extends ScalableGameScreen {
                     }
                 }
             }
+        }
+    }
+
+    private GreatswordSkeleton findNearestSkeleton(float fromX) {
+        GreatswordSkeleton nearest = null;
+        for (GreatswordSkeleton skeleton : greatswordSkeletons) {
+            if (skeleton.getHealth() > 0
+                    && (nearest == null
+                    || Math.abs(skeleton.getX() - fromX) < Math.abs(nearest.getX() - fromX))) {
+                nearest = skeleton;
+            }
+        }
+        return nearest;
+    }
+
+    private void startBarrage(Player caster) {
+        GreatswordSkeleton target = findNearestSkeleton(caster.getX());
+        if (target == null) {
+            return;              // geen levende skeleton: niets doen
+        }
+        barrageTarget = target;
+        barrageX = target.getX();
+        barrageTime = 0f;
+        barrageHit = false;
+    }
+
+    private void updateBarrage(float delta) {
+        if (barrageTime < 0f) {
+            return;
+        }
+        barrageTime += delta;
+        // plaatje 4: de pijlen raken de grond
+        if (!barrageHit && barrageTime >= 4 * BARRAGE_FRAME_TIME) {
+            barrageHit = true;
+            if (barrageTarget.getHealth() > 0
+                    && Math.abs(barrageTarget.getX() - barrageX) <= 120f) {
+                barrageTarget.takeDamage(BARRAGE_DAMAGE);
+            }
+        }
+        if (barrageTime >= 14 * BARRAGE_FRAME_TIME) {
+            barrageTime = -1f;   // klaar
         }
     }
 
@@ -237,6 +300,13 @@ public class YourGameScreen extends ScalableGameScreen {
         for (GreatswordSkeleton skeleton : greatswordSkeletons) {
             skeleton.draw(GROUND_Y);
         }
+        // aparte barage
+        if (barrageTime >= 0f) {
+            int frame = Math.min((int) (barrageTime / BARRAGE_FRAME_TIME), 13);
+            GameApp.drawSpritesheetFrameCentered("archerBarrage", 0, frame,
+                    barrageX, barrageTarget.getSpriteY(GROUND_Y) + 10f,
+                    Player.SPRITE_SIZE, Player.SPRITE_SIZE, 0f, false, false);
+        }
         drawPlayer(player1);
         drawPlayer(player2);
         GameApp.drawText("archerHudFont", "P1: A/D move  W jump  SPACE shoot  SHIFT heavy  Q piercing",
@@ -289,6 +359,11 @@ public class YourGameScreen extends ScalableGameScreen {
                         player.getX(), player.getSpriteY(),
                         Player.SPRITE_SIZE, Player.SPRITE_SIZE, 0f, false, false);
             }
+        }
+        if (player.hasStunStars()) {
+            GameApp.drawSpritesheetFrameCentered("stunStars", 0, player.getStunStarsFrame(),
+                    player.getX(), player.getSpriteY() + 100f,
+                    Player.SPRITE_SIZE, Player.SPRITE_SIZE, 0f, false, false);
         }
     }
 
@@ -352,8 +427,9 @@ public class YourGameScreen extends ScalableGameScreen {
         GameApp.disposeSpritesheet("archerWalk");
         GameApp.disposeSpritesheet("archerLightAttack");
         GameApp.disposeSpritesheet("archerHeavyAttack");GameApp.disposeSpritesheet("archerDash");
-        GameApp.disposeSpritesheet("archerFireBow");
-        GameApp.disposeSpritesheet("archerAirstrike");
+        GameApp.disposeSpritesheet("archerAbility1");
+        GameApp.disposeSpritesheet("archerAbility2");
+        GameApp.disposeSpritesheet("archerBarrage");
         GameApp.disposeSpritesheet("archerHurt");
         GameApp.disposeSpritesheet("archerDeath");
 
@@ -370,6 +446,7 @@ public class YourGameScreen extends ScalableGameScreen {
 
         GameApp.disposeSpritesheet("healPotion");
         GameApp.disposeSpritesheet("healGlow");
+        GameApp.disposeSpritesheet("stunStars");
 
         GreatswordSkeleton.disposeAssets();
 

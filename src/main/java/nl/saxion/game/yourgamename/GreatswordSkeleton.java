@@ -211,18 +211,30 @@ public final class GreatswordSkeleton {
         float hitTime = animation.hitFrame * animation.frameDuration;
         if (!attackHit && previousTime < hitTime && animationTime >= hitTime) {
             attackHit = true;
-            if (target.getHealth() > 0 && !target.isBlocking()
+            if (target.getHealth() > 0
                     && Math.abs(target.getFeetY() - groundY) <= ATTACK_VERTICAL_RANGE
                     && Math.abs(target.getX() - x) <= animation.attackRange) {
-                target.takeDamage(ATTACK_DAMAGE);
-                if (target.getHealth() > 0) {
-                    target.applyKnockback(target.getX() < x ? -1f : 1f, 420f, 0.35f);
+                boolean wasBlocking = target.isBlocking();
+                float direction = target.getX() < x ? -1f : 1f;
+                target.takeDamage(ATTACK_DAMAGE, attackTypeFor(animation), direction);
+                if (target.getHealth() > 0 && !wasBlocking) {
+                    target.applyKnockback(direction, 420f, 0.35f);
                 }
             }
         }
         if (animationTime >= animation.duration()) {
             setAnimation(Animation.IDLE);
         }
+    }
+
+    private Player.AttackType attackTypeFor (Animation attack) {
+        if (attack == Animation.ATTACK_2) {
+            return Player.AttackType.HEAVY;
+        } else if (attack == Animation.ATTACK_3) {
+            return Player.AttackType.ABILITY;
+        }
+        return Player.AttackType.NORMAL;
+
     }
 
     private void updateAnimation(float delta) {
