@@ -31,8 +31,6 @@ public class Main {
         // John krijgt nog een belletje van eppstein (frank)
         GameApp.addScreen("YourGameScreen", new YourGameScreen());
         GameApp.addScreen("DeathScreen", new Deathscreen());
-        // Start game loop and show main menu screen hello there
-        // test comment
         GameApp.start("Your Game Name", 800, 450, 60, false, "MainMenuScreen");
     }
 }

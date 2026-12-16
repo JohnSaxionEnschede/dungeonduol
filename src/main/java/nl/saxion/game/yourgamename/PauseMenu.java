@@ -12,7 +12,7 @@ public class PauseMenu {
         EXIT
     }
 
-    private static final String[] OPTIONS = {"RESUME", "RESTART", "MAINMENU", "EXIT"};
+    private static final String[] OPTIONS = {"RESUME", "RESTART", "MAIN MENU", "EXIT"};
 
     private final float[] buttonY = new float[OPTIONS.length];
     private final float[] buttonScale = new float[OPTIONS.length];
@@ -75,7 +75,7 @@ public class PauseMenu {
         mouseInitialized = true;
         for (int i = 0; i < OPTIONS.length; i++) {
             float difference = Math.abs(selectedButton - i);
-            float targetY = centerY - 40f * (selectedButton - i);
+            float targetY = centerY - 40f * (i - selectedButton);
             float targetScale = i == selectedButton ? 1.5f : 1.2f - 0.1f * difference;
             float targetAlpha = 1f - 0.2f * difference;
             float targetXOffset = i == selectedButton ? 15f : 0f;
