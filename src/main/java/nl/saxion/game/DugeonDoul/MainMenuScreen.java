@@ -10,7 +10,7 @@ import nl.saxion.gameapp.GameApp;
 import nl.saxion.gameapp.screens.ScalableGameScreen;
 
 public class MainMenuScreen extends ScalableGameScreen {
-    private static final String[] OPTIONS = {"START", "OPTIONS", "QUIT"};
+    private static final String[] OPTIONS = {"START", "ONLINE", "OPTIONS", "QUIT"};
 
     // Maten (wereld = 1280x720)
     private static final float PLATE_W = 640f;
@@ -48,7 +48,7 @@ public class MainMenuScreen extends ScalableGameScreen {
         drop.reset(getWorldHeight() + PLATE_H);
         dust.clear();
         for (int i = 0; i < OPTIONS.length; i++) {
-            btnOffsetX[i] = (i % 2 == 0) ? 900f : -900f;   // START/QUIT van rechts, OPTIONS van links
+            btnOffsetX[i] = (i % 2 == 0) ? 900f : -900f;   // om en om van rechts en links
             btnHover[i] = 0f;
         }
     }
@@ -184,9 +184,13 @@ public class MainMenuScreen extends ScalableGameScreen {
                 return true;
             }
             case 1 -> {
+                GameApp.switchScreen("OnlineLobby");
+                return true;
+            }
+            case 2 -> {
                 // TODO: optiescherm
             }
-            case 2 -> GameApp.quit();
+            case 3 -> GameApp.quit();
             default -> { }
         }
         return false;

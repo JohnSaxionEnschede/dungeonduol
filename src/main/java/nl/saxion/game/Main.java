@@ -7,6 +7,7 @@ import nl.saxion.game.yourgamename.Deathscreen;
 import nl.saxion.game.DugeonDoul.MainMenuScreen;
 import nl.saxion.game.DugeonDoul.LoadScreen;
 import nl.saxion.game.yourgamename.YourGameScreen;
+import nl.saxion.game.network.OnlineLobbyScreen;
 import nl.saxion.gameapp.GameApp;
 
 public class Main {
@@ -32,6 +33,7 @@ public class Main {
         // John krijgt nog een belletje van eppstein (frank)
         GameApp.addScreen("YourGameScreen", new YourGameScreen());
         GameApp.addScreen("DeathScreen", new Deathscreen());
+        GameApp.addScreen("OnlineLobby", new OnlineLobbyScreen());
         GameApp.start("Your Game Name", 800, 450, 60, false, "MainMenuScreen");
     }
 }

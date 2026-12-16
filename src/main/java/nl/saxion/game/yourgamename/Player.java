@@ -59,6 +59,23 @@ public class Player {
 
     public enum AttackType { NORMAL, HEAVY, ABILITY }
 
+    /**
+     * Multiplayer: een speler die op de andere computer bestuurd wordt.
+     * Schade, knockback en healing voor die speler gaan via het netwerk naar zijn eigenaar.
+     */
+    public interface RemoteControl {
+        void sendDamage(int damage, AttackType type, float direction);
+
+        void sendKnockback(float direction, float force, float stunTime);
+
+        void sendHeal(int amount);
+    }
+
+    private RemoteControl remote;      // null = deze computer bestuurt de speler
+    private float networkX;
+    private float networkY;
+    private boolean hasNetworkState;
+
     // Jumping, Running, Dashing and Arrow speed + Gravity
     private static final float DASH_SPEED = 900f;
     private static final float DASH_DURATION = 0.15f;
@@ -178,6 +195,9 @@ public class Player {
         x = spawnX;
         y = groundY + SPRITE_SIZE / 2f;
         verticalVelocity = 0f;
+        networkX = x;
+        networkY = y;
+        hasNetworkState = false;
         dashTimeLeft = 0f;
         nextArrowSpeed = ARROW_SPEED;
         nextArrowPiercing = false;
@@ -209,6 +229,13 @@ public class Player {
     }
 
     public void takeDamage(int damage, AttackType type, float direction) {
+        if (remote != null) {
+            // speler van de andere computer: die rekent zelf de schade uit
+            if (damage > 0 && health > 0) {
+                remote.sendDamage(damage, type, direction);
+            }
+            return;
+        }
         if (damage <= 0 || health <= 0) {
             return;
         }
@@ -255,6 +282,17 @@ public class Player {
 
     public void update(float delta, float groundY, float platformX, float platformY,
                        float platformWidth, float levelWidth) {
+        if (remote != null) {
+            // geen toetsen lezen: schuif soepel naar de laatst ontvangen positie
+            float smoothing = Math.min(1f, delta * 18f);
+            x += (networkX - x) * smoothing;
+            y += (networkY - y) * smoothing;
+            if (animator.isState(CharacterAnimator.State.DEATH)) {
+                // doodsanimatie hier afmaken, ook als er geen berichten meer komen
+                animator.update(delta);
+            }
+            return;
+        }
         for (Cooldown cd : cooldownLijst) {
             cd.update(delta);
         }
@@ -422,6 +460,12 @@ public class Player {
 
 
     public void applyKnockback(float direction, float force, float stunTime) {
+        if (remote != null) {
+            if (health > 0) {
+                remote.sendKnockback(direction, force, stunTime);
+            }
+            return;
+        }
         if (health <= 0) {
             return;
         }
@@ -447,6 +491,12 @@ public class Player {
     }
 
     public void receiveHeal(int amount) {
+        if (remote != null) {
+            if (health > 0) {
+                remote.sendHeal(amount);
+            }
+            return;
+        }
         if (health <= 0) {
             return;
         }
@@ -483,6 +533,9 @@ public class Player {
     }
 
     public void updateDeathAnimation(float delta) {
+        if (remote != null) {
+            return;   // komt via het netwerk
+        }
         if (animator.isState(CharacterAnimator.State.DEATH)) {
             animator.update(delta);
         }
@@ -648,5 +701,63 @@ public class Player {
 
     public void consumeArrow(Arrow arrow) {
         arrows.remove(arrow);
+    }
+
+    // ---------------- Multiplayer ----------------
+
+    public void setRemoteControl(RemoteControl remote) {
+        this.remote = remote;
+    }
+
+    public boolean isRemote() {
+        return remote != null;
+    }
+
+    /** Alles wat de andere computer nodig heeft om deze speler te tekenen, als tekst. */
+    public void writeNetworkState(StringBuilder sb) {
+        sb.append(x).append(' ').append(y).append(' ')
+                .append(facingLeft ? 1 : 0).append(' ')
+                .append(animator.getState().ordinal()).append(' ')
+                .append(animator.getAnimationTime()).append(' ')
+                .append(health).append(' ')
+                .append(isBlocking ? 1 : 0).append(' ')
+                .append(showStunStars ? 1 : 0).append(' ')
+                .append(stunTimeLeft).append(' ')
+                .append(stunDuration).append(' ')
+                .append(healEffectTime).append(' ')
+                .append(arrows.size());
+        for (Arrow arrow : arrows) {
+            sb.append(' ').append(arrow.x).append(' ').append(arrow.y)
+                    .append(' ').append(arrow.velocityX).append(' ').append(arrow.piercing ? 1 : 0);
+        }
+    }
+
+    /** Tegenhanger van writeNetworkState: zet de ontvangen toestand over deze (remote) speler. */
+    public void applyNetworkState(String[] parts, int i) {
+        float newX = Float.parseFloat(parts[i++]);
+        float newY = Float.parseFloat(parts[i++]);
+        boolean firstState = !hasNetworkState;
+        hasNetworkState = true;
+        networkX = newX;
+        networkY = newY;
+        if (firstState || Math.abs(newX - x) > 300f) {
+            x = newX;   // niet over het hele level heen glijden (bv. na respawn)
+            y = newY;
+        }
+        facingLeft = parts[i++].equals("1");
+        CharacterAnimator.State state = CharacterAnimator.State.values()[Integer.parseInt(parts[i++])];
+        animator.applyNetworkState(state, Float.parseFloat(parts[i++]));
+        health = Integer.parseInt(parts[i++]);
+        isBlocking = parts[i++].equals("1");
+        showStunStars = parts[i++].equals("1");
+        stunTimeLeft = Float.parseFloat(parts[i++]);
+        stunDuration = Float.parseFloat(parts[i++]);
+        healEffectTime = Float.parseFloat(parts[i++]);
+        int arrowCount = Integer.parseInt(parts[i++]);
+        arrows.clear();
+        for (int a = 0; a < arrowCount; a++) {
+            arrows.add(new Arrow(Float.parseFloat(parts[i++]), Float.parseFloat(parts[i++]),
+                    Float.parseFloat(parts[i++]), parts[i++].equals("1")));
+        }
     }
 }

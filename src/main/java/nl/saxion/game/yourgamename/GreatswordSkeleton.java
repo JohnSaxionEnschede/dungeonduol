@@ -358,4 +358,29 @@ public final class GreatswordSkeleton {
     public int getMaxHealth() {
         return maxHealth;
     }
+
+    // ---------------- Multiplayer: de host stuurt de skeletons naar de andere speler ----------------
+
+    public void writeNetworkState(StringBuilder sb) {
+        sb.append(x).append(' ').append(health).append(' ').append(animation.ordinal()).append(' ')
+                .append(animationTime).append(' ').append(facingLeft ? 1 : 0).append(' ')
+                .append(stunTimeLeft).append(' ').append(stunDuration);
+    }
+
+    /** Leest 7 waarden vanaf parts[i]; geeft de index erna terug. */
+    public int applyNetworkState(String[] parts, int i) {
+        x = Float.parseFloat(parts[i++]);
+        health = Integer.parseInt(parts[i++]);
+        animation = Animation.values()[Integer.parseInt(parts[i++])];
+        animationTime = Float.parseFloat(parts[i++]);
+        facingLeft = parts[i++].equals("1");
+        stunTimeLeft = Float.parseFloat(parts[i++]);
+        stunDuration = Float.parseFloat(parts[i++]);
+        if (animation.loops) {
+            frame = (int) (animationTime / animation.frameDuration) % animation.frameCount;
+        } else {
+            frame = Math.min((int) (animationTime / animation.frameDuration), animation.frameCount - 1);
+        }
+        return i;
+    }
 }
