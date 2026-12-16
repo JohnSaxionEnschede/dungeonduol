@@ -5,8 +5,11 @@ import com.badlogic.gdx.math.MathUtils;
 import nl.saxion.gameapp.GameApp;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Set;
 
 public class Player {
     //Arrow flight
@@ -23,7 +26,7 @@ public class Player {
             this.y = y;
             this.velocityX = velocityX;
             this.piercing = piercing;
-            this.hitsLeft = piercing ? 2 : 1; // piercing 2 enemies, anders 1
+            this.hitsLeft = 2;
         }
 
         public float getX() {
@@ -116,6 +119,8 @@ public class Player {
     private boolean isBlocking;
     private CharacterAnimator.State checkedMeleeAttack;
     private boolean meleeHitChecked;
+    private final Set<Object> meleeHitTargets =
+            Collections.newSetFromMap(new IdentityHashMap<>());
 
     //Dash & Bash
     private float dashTimeLeft = 0f;
@@ -179,6 +184,7 @@ public class Player {
         isBlocking = false;
         checkedMeleeAttack = null;
         meleeHitChecked = false;
+        meleeHitTargets.clear();
         health = MAX_HEALTH;
         arrows.clear();
         // cooldownlijst updater
@@ -504,27 +510,36 @@ public class Player {
         return facingLeft;
     }
 
-    public int tryMeleeHit(float targetX) {
+    public int tryMeleeHit(Object target, float targetX) {
         CharacterAnimator.State state = getMeleeAttackState();
         if (!"knight".equals(characterType) || state == null) {
             checkedMeleeAttack = null;
             meleeHitChecked = false;
+            meleeHitTargets.clear();
             return 0;
         }
         if (state != checkedMeleeAttack) {
             checkedMeleeAttack = state;
             meleeHitChecked = false;
+            meleeHitTargets.clear();
         }
 
         int hitFrame = getMeleeHitFrame(state);
-        if (meleeHitChecked || animator.getFrame() < hitFrame) {
+        boolean canHitMultipleTargets = state == CharacterAnimator.State.LIGHT_ATTACK;
+        if (animator.getFrame() < hitFrame
+                || (canHitMultipleTargets
+                ? meleeHitTargets.contains(target)
+                : meleeHitChecked)) {
             return 0;
         }
-        meleeHitChecked = true;
 
         float distance = targetX - x;
         if (facingLeft != (distance < 0f) || Math.abs(distance) > getMeleeRange(state)) {
             return 0;
+        }
+        meleeHitTargets.add(target);
+        if (!canHitMultipleTargets) {
+            meleeHitChecked = true;
         }
         return getMeleeDamage(state);
     }
