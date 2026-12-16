@@ -16,8 +16,8 @@ public class Deathscreen extends ScalableGameScreen{
 
     @Override
     public void show() {
-        GameApp.addTexture("DeathScreen", "DeathScreen/Die.png");
-        GameApp.addFont("roboto", "fonts/basic.ttf", 50, true);
+        GameApp.addTexture("DeathScreen", "Textures/Die.png");
+        GameApp.addFont("roboto", "fonts/basic.ttf", 35, true);
     }
     @Override
     public void render(float delta) {
@@ -51,29 +51,29 @@ public class Deathscreen extends ScalableGameScreen{
 
         GameApp.clearScreen();
         GameApp.startSpriteRendering();
-        GameApp.drawTexture("DeathScreen",0,200,getWorldWidth(),getWorldHeight());
+        GameApp.drawTexture("DeathScreen",0,0,getWorldWidth(),getWorldHeight());
         if (selectedoption==0){
 
-            GameApp.drawText("roboto","Retry",620,400,"red-500");
+            GameApp.drawText("roboto","Retry",600,380,"red-500");
         }else {
-            GameApp.drawText("roboto","Retry",620,400,"white");
+            GameApp.drawText("roboto","Retry",600,380,"white");
         }
         if (selectedoption==1){
-            GameApp.drawText("roboto","Return To Menu",620,350,"red-500");
+            GameApp.drawText("roboto","Main menu",600,340,"red-500");
         }else {
-            GameApp.drawText("roboto","Return To Menu",620,350,"white");
+            GameApp.drawText("roboto","Main menu",600,340,"white");
 
         }
 
         if (selectedoption==2){
-            GameApp.drawText("roboto","Mision Select",620,300,"red-500");
+            GameApp.drawText("roboto","Levels",600,300,"red-500");
         }else {
-            GameApp.drawText("roboto","Mision Select",620,300,"white");
+            GameApp.drawText("roboto","Levels",600,300,"white");
         }
         if (selectedoption==3){
-            GameApp.drawText("roboto","Quit",620,250,"red-500");
+            GameApp.drawText("roboto","Quit",600,260,"red-500");
         }else {
-            GameApp.drawText("roboto","Quit",620,250,"white");
+            GameApp.drawText("roboto","Quit",600,260,"white");
         }
 
         GameApp.endSpriteRendering();
