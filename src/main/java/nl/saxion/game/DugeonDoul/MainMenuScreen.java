@@ -179,8 +179,8 @@ public class MainMenuScreen extends ScalableGameScreen {
 
         switch (activate) {
             case 0 -> {
-                GameApp.addScreen("YourGameScreen", new YourGameScreen());
-                GameApp.switchScreen("YourGameScreen");
+                // Play: start bij level 1 (de oude test-arena zit nog onder "YourGameScreen")
+                GameApp.switchScreen("Level1");
                 return true;
             }
             case 1 -> {

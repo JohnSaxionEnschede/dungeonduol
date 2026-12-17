@@ -84,9 +84,7 @@ public final class StoneMenuStyle {
             GameApp.drawRect(vx - 2f, y - len, 10f, 8f, fade(MOSS, alpha));
         }
 
-        // kristallen (midden boven + zijkanten), met zachte puls
-        float pulse = 0.25f + 0.15f * MathUtils.sin(time * 3f);
-        GameApp.drawCircle(cx, y + h + 18f, 40f, fade(CRYSTAL.r, CRYSTAL.g, CRYSTAL.b, pulse, alpha));
+        // kristallen (midden boven + zijkanten)
         drawCrystal(cx, y + h + 18f, 22f, alpha);
         drawCrystal(x - 22f, cy, 12f, alpha);
         drawCrystal(x + w + 22f, cy, 12f, alpha);

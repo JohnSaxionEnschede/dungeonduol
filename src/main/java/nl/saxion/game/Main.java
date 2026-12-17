@@ -24,16 +24,9 @@ public class Main {
         GameApp.addScreen("Shop", new LoadScreen());
         GameApp.addScreen("Karakter", new KarakterScreen());
         GameApp.addScreen("LevelSelection", new LevelSelection());
-
-
-
-
-
-        // Start game loop and show main menu screen Melvin is een furry there
-        // John krijgt nog een belletje van eppstein (frank)
         GameApp.addScreen("YourGameScreen", new YourGameScreen());
         GameApp.addScreen("DeathScreen", new Deathscreen());
         GameApp.addScreen("OnlineLobby", new OnlineLobbyScreen());
-        GameApp.start("Your Game Name", 800, 450, 60, false, "MainMenuScreen");
+        GameApp.start("Dungeon Duol", 1920, 1080, 60, false, "MainMenuScreen");
     }
 }

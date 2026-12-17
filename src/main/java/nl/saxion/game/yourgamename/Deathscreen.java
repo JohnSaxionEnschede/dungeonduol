@@ -7,6 +7,8 @@ import nl.saxion.gameapp.GameApp;
 import nl.saxion.gameapp.screens.ScalableGameScreen;
 
 public class Deathscreen extends ScalableGameScreen{
+    /** Het scherm waar "Retry" naartoe gaat (het level waarin je doodging). */
+    public static String retryScreen = "YourGameScreen";
     int selectedoption= 0;
     public Deathscreen () { super(1280, 720);
 
@@ -35,14 +37,16 @@ public class Deathscreen extends ScalableGameScreen{
         }
         if (GameApp.isKeyPressed(Input.Keys.F) || GameApp.isKeyPressed(Input.Keys.ENTER)){
             if (selectedoption==0){
-                GameApp.addScreen("YourGameScreen", new YourGameScreen());
-                GameApp.switchScreen("YourGameScreen");
+                if (retryScreen.equals("YourGameScreen")) {
+                    GameApp.addScreen("YourGameScreen", new YourGameScreen());
+                }
+                GameApp.switchScreen(retryScreen);
             }
             if (selectedoption==1){
                 GameApp.switchScreen("MainMenuScreen");
             }
             if (selectedoption==2){
-                GameApp.switchScreen("");
+                GameApp.switchScreen("LevelSelection");
             }
             if (selectedoption==3){
                 GameApp.quit();

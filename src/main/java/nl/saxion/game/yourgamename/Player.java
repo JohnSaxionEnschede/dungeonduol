@@ -88,6 +88,8 @@ public class Player {
     private static final float GRAVITY = 1500f;
     private static final float JUMP_SPEED = 700f;
     private static final float SPRITE_FOOT_OFFSET = SPRITE_SIZE * 0.43f;
+    private static final float FOOT_HALF_WIDTH = 18f;   // halve breedte van de voeten (het poppetje zelf is ~40px)
+    private static final float STEP_HEIGHT = 14f;       // zo hoog kun je zonder springen opstappen
     private static final float ARROW_HAND_OFFSET_X = SPRITE_SIZE * 0.4f;
     private static final float MAX_BLOCK_TIME = 3f;
     public static final int HEAL_AMOUNT = 25;
@@ -117,6 +119,7 @@ public class Player {
     private final int dashKey;
     private final int blockKey;
     private final int lightAttackKey;
+    private final int archerExtraLightAttackKey;
     private final int heavyAttackKey;
     private final int ability1Key;
     private final int ability2Key;
@@ -125,6 +128,7 @@ public class Player {
     private final int respawnKey;
     private final float spawnX;
     private final boolean mouseAttacks;
+    private boolean debugKeys = true;
 
     private float x;
     private float y;
@@ -176,6 +180,7 @@ public class Player {
         this.dashKey = dashKey;
         this.blockKey = blockKey;
         this.lightAttackKey = lightAttackKey;
+        this.archerExtraLightAttackKey = "archer".equals(characterType) ? Input.Keys.SLASH : -1;
         this.heavyAttackKey = heavyAttackKey;
         this.ability1Key = ability1Key;
         this.ability2Key = ability2Key;
@@ -282,6 +287,19 @@ public class Player {
 
     public void update(float delta, float groundY, float platformX, float platformY,
                        float platformWidth, float levelWidth) {
+        update(delta, groundY, new Platform[]{new Platform(platformX, platformY, platformWidth)}, levelWidth);
+    }
+
+    /** Zelfde als hierboven, maar met een willekeurig aantal platforms. */
+    public void update(float delta, float groundY, Platform[] platforms, float levelWidth) {
+        update(delta, Terrain.flat(groundY), platforms, levelWidth);
+    }
+
+    /**
+     * Voor echte levels: grond met trappen, plateaus en kuilen. Tegen een hoger stuk grond
+     * loop je aan (muur); daar moet je op springen.
+     */
+    public void update(float delta, Terrain terrain, Platform[] platforms, float levelWidth) {
         if (remote != null) {
             // geen toetsen lezen: schuif soepel naar de laatst ontvangen positie
             float smoothing = Math.min(1f, delta * 18f);
@@ -299,15 +317,15 @@ public class Player {
 
 
         if (animator.isState(CharacterAnimator.State.DEATH)) {
-            if (health > 0 && GameApp.isKeyJustPressed(respawnKey)) {
-                reset(groundY);
+            if (debugKeys && health > 0 && GameApp.isKeyJustPressed(respawnKey)) {
+                reset(terrain.groundHeight(spawnX, spawnX));
             } else {
                 releaseArrowIfReady(animator.update(delta));
             }
             return;
         }
 
-        if (GameApp.isKeyJustPressed(deathKey)) {
+        if (debugKeys && GameApp.isKeyJustPressed(deathKey)) {
             animator.setState(CharacterAnimator.State.DEATH);
             return;
         }
@@ -321,6 +339,7 @@ public class Player {
         }
 
         // Stun en knockback
+        float startX = x;   // om terug te zetten als we tegen een muur lopen
         boolean stunned = stunTimeLeft > 0f;
         if (stunned) {
             float fade = stunTimeLeft / stunDuration;
@@ -351,7 +370,7 @@ public class Player {
         boolean canStartAttack = !isBlocking && !stunned
                 && (animator.isState(CharacterAnimator.State.IDLE)
                 || animator.isState(CharacterAnimator.State.WALKING));
-        if (GameApp.isKeyJustPressed(hurtKey)) {
+        if (debugKeys && GameApp.isKeyJustPressed(hurtKey)) {
             takeDamage(10);
         } else if (canStartAttack && GameApp.isKeyJustPressed(ability1Key) && ability1Cd.isReady()) {
             ability1Cd.start();
@@ -365,6 +384,7 @@ public class Player {
             nextArrowPiercing = false;
             heavyAttackCd.start();
         } else if (canStartAttack && lightAttackCd.isReady() && (GameApp.isKeyJustPressed(lightAttackKey)
+                || (archerExtraLightAttackKey != -1 && GameApp.isKeyJustPressed(archerExtraLightAttackKey))
                 || (mouseAttacks && GameApp.isButtonJustPressed(Input.Buttons.LEFT)))) {
             animator.setState(CharacterAnimator.State.LIGHT_ATTACK);
             nextArrowSpeed = ARROW_SPEED;
@@ -382,7 +402,7 @@ public class Player {
         }
 
         // knockback
-        if (GameApp.isKeyJustPressed(Input.Keys.K)) {
+        if (debugKeys && GameApp.isKeyJustPressed(Input.Keys.K)) {
             applyKnockback(1f, 400f, 0.5f);
         }
 
@@ -397,7 +417,7 @@ public class Player {
         }
 
         float feetY = y - SPRITE_SIZE / 2f;
-        boolean grounded = feetY <= groundY || isStandingOnPlatform(feetY, platformX, platformY, platformWidth);
+        boolean grounded = feetY <= groundUnderFeet(terrain) + 0.5f || isStandingOnPlatform(feetY, platforms);
         if (grounded && !stunned && GameApp.isKeyJustPressed(jumpKey)) {
             verticalVelocity = JUMP_SPEED;
         }
@@ -411,13 +431,29 @@ public class Player {
             facingLeft = moveX < 0f;
         }
 
+        // muur: het stuk grond waar we heen willen is te hoog om op te stappen
+        if (groundUnderFeet(terrain) > feetY + STEP_HEIGHT) {
+            x = startX;
+            dashTimeLeft = 0f;
+        }
+
         float previousFeetY = feetY;
         verticalVelocity -= GRAVITY * delta;
         y += verticalVelocity * delta;
         feetY = y - SPRITE_SIZE / 2f;
-        if (verticalVelocity <= 0f && previousFeetY >= platformY
-                && feetY <= platformY && overlapsPlatformHorizontally(platformX, platformWidth)) {
-            y = platformY + SPRITE_SIZE / 2f;
+        Platform landedOn = null;
+        if (verticalVelocity <= 0f) {
+            for (Platform platform : platforms) {
+                if (previousFeetY >= platform.y && feetY <= platform.y
+                        && overlapsPlatformHorizontally(platform.x, platform.width)
+                        && (landedOn == null || platform.y > landedOn.y)) {
+                    landedOn = platform;
+                }
+            }
+        }
+        float groundY = groundUnderFeet(terrain);
+        if (landedOn != null && landedOn.y >= groundY) {
+            y = landedOn.y + SPRITE_SIZE / 2f;
             verticalVelocity = 0f;
         } else if (feetY <= groundY) {
             y = groundY + SPRITE_SIZE / 2f;
@@ -557,13 +593,65 @@ public class Player {
         }
     }
 
-    private boolean isStandingOnPlatform(float feetY, float platformX, float platformY, float platformWidth) {
-        return Math.abs(feetY - platformY) < 1f && overlapsPlatformHorizontally(platformX, platformWidth);
+    private float groundUnderFeet(Terrain terrain) {
+        return terrain.groundHeight(x - FOOT_HALF_WIDTH, x + FOOT_HALF_WIDTH);
+    }
+
+    /** Zet de speler ergens neer (bv. terug naast een kuil). */
+    public void placeAt(float newX, float feetY) {
+        x = newX;
+        y = feetY + SPRITE_SIZE / 2f;
+        networkX = x;
+        networkY = y;
+        verticalVelocity = 0f;
+        dashTimeLeft = 0f;
+    }
+
+    /** Schade van de omgeving (spikes): gaat door een block heen. */
+    public void hurtByHazard(int damage) {
+        if (remote != null || damage <= 0 || health <= 0) {
+            return;
+        }
+        isBlocking = false;
+        health = Math.max(0, health - damage);
+        animator.setState(health == 0 ? CharacterAnimator.State.DEATH : CharacterAnimator.State.HURT);
+    }
+
+    private boolean isStandingOnPlatform(float feetY, Platform[] platforms) {
+        for (Platform platform : platforms) {
+            if (Math.abs(feetY - platform.y) < 1f && overlapsPlatformHorizontally(platform.x, platform.width)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Test-toetsen (H = schade, X = dood, R = respawn, K = knockback) aan/uit. */
+    public void setDebugKeys(boolean enabled) {
+        debugKeys = enabled;
+    }
+
+    /** Houdt de speler binnen [minX, maxX] (camera / gesloten arena / poort). */
+    public void clampX(float minX, float maxX) {
+        x = MathUtils.clamp(x, minX, maxX);
+    }
+
+    public boolean isDead() {
+        return health <= 0;
+    }
+
+    /** Weer tot leven wekken op een plek (bv. na een gewonnen wave). */
+    public void revive(float atX, float groundY, int newHealth) {
+        reset(groundY);
+        x = atX;
+        networkX = x;
+        health = Math.max(1, Math.min(MAX_HEALTH, newHealth));
+        healEffectTime = 0f;
     }
 
     private boolean overlapsPlatformHorizontally(float platformX, float platformWidth) {
-        float playerLeft = x - SPRITE_SIZE * 0.25f;
-        float playerRight = x + SPRITE_SIZE * 0.25f;
+        float playerLeft = x - FOOT_HALF_WIDTH;
+        float playerRight = x + FOOT_HALF_WIDTH;
         return playerRight > platformX && playerLeft < platformX + platformWidth;
     }
 

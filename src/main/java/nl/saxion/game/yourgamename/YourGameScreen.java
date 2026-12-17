@@ -68,7 +68,8 @@ public class YourGameScreen extends ScalableGameScreen {
         }
     }
 
-    private static Player createPlayer(String type, float spawnX, boolean player1Keys) {
+    /** Maakt een speler met de toetsen van speler 1 (WASD...) of speler 2 (pijltjes + numpad). */
+    public static Player createPlayer(String type, float spawnX, boolean player1Keys) {
         if (player1Keys) {
             return new Player(
                     new CharacterStats(type), spawnX, Input.Keys.A, Input.Keys.D, Input.Keys.W,
@@ -125,37 +126,7 @@ public class YourGameScreen extends ScalableGameScreen {
         getWorldCamera().position.set(getWorldWidth() / 2f, getWorldHeight() / 2f, 0f);
         getWorldCamera().update();
 
-        // archer
-        GameApp.addSpriteSheet("archerIdle", "sprites/archer/Archer_Idle.png", 100, 100);
-        GameApp.addSpriteSheet("archerWalk", "sprites/archer/Archer_Walk.png", 100, 100);
-        GameApp.addSpriteSheet("archerLightAttack", "sprites/archer/Archer_Attack01.png", 100, 100);
-        GameApp.addSpriteSheet("archerHeavyAttack", "sprites/archer/Archer_Attack02.png", 100, 100);
-        GameApp.addSpriteSheet("archerDash", "sprites/archer/Archer_Dash.png", 100, 100);
-        GameApp.addSpriteSheet("archerHurt", "sprites/archer/Archer_Hurt.png", 100, 100);
-        GameApp.addSpriteSheet("archerDeath", "sprites/archer/Archer_Death.png", 100, 100);
-        GameApp.addSpriteSheet("archerAbility1", "sprites/archer/Archer_FireBow.png", 100, 100);
-        GameApp.addSpriteSheet("archerAbility2", "sprites/archer/Archer_Airstrike.png", 100, 100);
-        GameApp.addSpriteSheet("archerBarrage", "sprites/archer/Archer_Barrage.png", 100, 100);
-        GameApp.addTexture("piercingArrow", "sprites/archer/Arrow02.png",
-                com.badlogic.gdx.graphics.Texture.TextureFilter.Nearest);
-
-        // knight
-        GameApp.addSpriteSheet("knightIdle", "sprites.knight/Knight_Idle.png", 100, 100);
-        GameApp.addSpriteSheet("knightWalk", "sprites.knight/Knight_Walk.png", 100, 100);
-        GameApp.addSpriteSheet("knightLightAttack", "sprites.knight/Knight_Attack01.png", 100, 100);
-        GameApp.addSpriteSheet("knightHeavyAttack", "sprites.knight/Knight_Attack02.png", 100, 100);
-        GameApp.addSpriteSheet("knightAbility1", "sprites.knight/Knight_Attack03.png", 100, 100);
-        GameApp.addSpriteSheet("knightAbility2", "sprites.knight/Knight_Shield_Bash.png", 100, 100);
-        GameApp.addSpriteSheet("knightDash", "sprites.knight/Knight_Dash.png", 100, 100);
-        GameApp.addSpriteSheet("knightBlock", "sprites.knight/Knight_Block.png", 100, 100);
-        GameApp.addSpriteSheet("knightHurt", "sprites.knight/Knight_Hurt.png", 100, 100);
-        GameApp.addSpriteSheet("knightDeath", "sprites.knight/Knight_Death.png", 100, 100);
-
-        // healing & stars
-        GameApp.addSpriteSheet("healPotion", "sprites.effects/Healing_Potion.png", 100, 100);
-        GameApp.addSpriteSheet("healGlow", "sprites.effects/Priest_Heal_effect.png", 100, 100);
-        GameApp.addSpriteSheet("stunStars", "sprites.effects/Stun_Stars.png", 100, 100);
-
+        PlayerAssets.load();
         GreatswordSkeleton.loadAssets();
 
         GameApp.addFont("archerHudFont", "fonts/basic.ttf", 18, true);
@@ -216,6 +187,7 @@ public class YourGameScreen extends ScalableGameScreen {
 
         if (player1.getHealth() == 0 && player2.getHealth() == 0
                 && player1.isDeathAnimationFinished() && player2.isDeathAnimationFinished()) {
+            Deathscreen.retryScreen = "YourGameScreen";
             GameApp.switchScreen("DeathScreen");
             return;
         }
@@ -614,34 +586,9 @@ public class YourGameScreen extends ScalableGameScreen {
         if (isOnline()) {
             net.close();   // het online potje is voorbij
         }
-        GameApp.disposeSpritesheet("archerIdle");
-        GameApp.disposeSpritesheet("archerWalk");
-        GameApp.disposeSpritesheet("archerLightAttack");
-        GameApp.disposeSpritesheet("archerHeavyAttack");GameApp.disposeSpritesheet("archerDash");
-        GameApp.disposeSpritesheet("archerAbility1");
-        GameApp.disposeSpritesheet("archerAbility2");
-        GameApp.disposeSpritesheet("archerBarrage");
-        GameApp.disposeSpritesheet("archerHurt");
-        GameApp.disposeSpritesheet("archerDeath");
-
-        GameApp.disposeSpritesheet("knightIdle");
-        GameApp.disposeSpritesheet("knightWalk");
-        GameApp.disposeSpritesheet("knightLightAttack");
-        GameApp.disposeSpritesheet("knightHeavyAttack");
-        GameApp.disposeSpritesheet("knightAbility1");
-        GameApp.disposeSpritesheet("knightAbility2");
-        GameApp.disposeSpritesheet("knightDash");
-        GameApp.disposeSpritesheet("knightBlock");
-        GameApp.disposeSpritesheet("knightHurt");
-        GameApp.disposeSpritesheet("knightDeath");
-
-        GameApp.disposeSpritesheet("healPotion");
-        GameApp.disposeSpritesheet("healGlow");
-        GameApp.disposeSpritesheet("stunStars");
-
+        PlayerAssets.dispose();
         GreatswordSkeleton.disposeAssets();
 
-        GameApp.disposeTexture("piercingArrow");
         GameApp.disposeFont("archerHudFont");
         GameApp.disposeFont("pauseMenuFont");
         GameApp.disposeFont("pauseTitleFont");
