@@ -16,6 +16,7 @@ public class PauseMenu {
 
     private static final String[] OPTIONS = {"RESUME", "RESTART", "MAIN MENU", "EXIT"};
     private static final float MAX_OVERLAY_ALPHA = 0.8f;
+    private static final float BUTTON_GAP = 60f;
 
     private final float[] buttonY = new float[OPTIONS.length];
     private final float[] buttonScale = new float[OPTIONS.length];
@@ -72,15 +73,16 @@ public class PauseMenu {
             }
         }
 
-        boolean mouseMoved = !mouseInitialized || mouseX != lastMouseX || mouseY != lastMouseY;
+        // het eerste frame telt niet: een stilliggende muis mag RESUME niet overnemen
+        boolean mouseMoved = mouseInitialized && (mouseX != lastMouseX || mouseY != lastMouseY);
         lastMouseX = mouseX;
         lastMouseY = mouseY;
         mouseInitialized = true;
         for (int i = 0; i < OPTIONS.length; i++) {
-            float difference = Math.abs(selectedButton - i);
-            float targetY = centerY - 40f * (i - selectedButton);
-            float targetScale = i == selectedButton ? 1.5f : 1.2f - 0.1f * difference;
-            float targetAlpha = 1f - 0.2f * difference;
+            // vaste lijst van boven naar beneden: RESUME bovenaan
+            float targetY = centerY + BUTTON_GAP * ((OPTIONS.length - 1) / 2f - i);
+            float targetScale = i == selectedButton ? 1.5f : 1.1f;
+            float targetAlpha = 1f;
             float targetXOffset = i == selectedButton ? 15f : 0f;
 
             buttonY[i] = lerp(buttonY[i], targetY, animation);
