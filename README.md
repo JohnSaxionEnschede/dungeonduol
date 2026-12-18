@@ -5,6 +5,9 @@ SaxionGameApp (built on libGDX).
 A knight and an archer fight through four levels, seal themselves in with the guardians and
 compete for the best score along the way.
 
+> **School project.** DungeonDuol was made only as a school project. It is not sold or used
+> commercially.
+
 ## Getting started
 
 You need **JDK 17 or newer**. The Gradle wrapper downloads everything else.
@@ -107,3 +110,13 @@ volumes in `yourgamename/Sfx.java`.
 - The shop
 - The final boss screen after level 4 is still a placeholder
 - An options screen
+
+## Assets and credits
+
+Some sprites, textures and sounds in this game were made by others. They remain the property of
+their creators, and we do not claim them as our own. We use them only for this school project and
+have no intention of misusing them. Please do not copy or reuse these assets from this repository;
+get them from their original creators, under their terms.
+
+If you made one of these assets and want to be credited or have it removed, please open an issue
+and we will take care of it.
