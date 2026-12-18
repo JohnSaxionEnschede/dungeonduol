@@ -38,6 +38,7 @@ public final class PlayerAssets {
     }
 
     public static void load() {
+        Sfx.load();
         for (String[] sheet : SHEETS) {
             GameApp.addSpriteSheet(sheet[0], sheet[1], 100, 100);
         }
@@ -45,6 +46,7 @@ public final class PlayerAssets {
     }
 
     public static void dispose() {
+        Sfx.dispose();
         for (String[] sheet : SHEETS) {
             GameApp.disposeSpritesheet(sheet[0]);
         }

@@ -92,6 +92,8 @@ public class Player {
     private static final float STEP_HEIGHT = 14f;       // zo hoog kun je zonder springen opstappen
     private static final float ARROW_HAND_OFFSET_X = SPRITE_SIZE * 0.4f;
     private static final float MAX_BLOCK_TIME = 3f;
+    /** Zo kort voor de klap blocken of dashen telt als perfect. */
+    private static final float PERFECT_WINDOW = 0.28f;
     public static final int HEAL_AMOUNT = 25;
     private static final float HEAL_EFFECT_TIME = 0.88f;
 
@@ -151,6 +153,9 @@ public class Player {
     private float stunDuration = 0.5f;
     private float knockbackVelocityX = 0f;
     private float blockHeldTime = 0f;
+    private CharacterAnimator.State swingState;
+    private float timeSinceDash = 99f;
+    private float dashStartX;
     private boolean healRequested;
     private float healEffectTime = -1f;
     private boolean barrageRequested;
@@ -208,6 +213,7 @@ public class Player {
         nextArrowPiercing = false;
         facingLeft = false;
         isBlocking = false;
+        timeSinceDash = 99f;
         showStunStars = false;
         checkedMeleeAttack = null;
         meleeHitChecked = false;
@@ -245,6 +251,7 @@ public class Player {
             return;
         }
         if (isBlocking) {
+            playBlockSound();
             if (type == AttackType.HEAVY) {
                 // heavy breekt de block: alleen stun
                 isBlocking = false;
@@ -262,6 +269,7 @@ public class Player {
             return;   // NORMAL: helemaal geblokt
         }
         health = Math.max(0, health - damage);
+        Sfx.PLAYER_HURT.play();
         animator.setState(health == 0 ? CharacterAnimator.State.DEATH : CharacterAnimator.State.HURT);
     }
 
@@ -272,6 +280,32 @@ public class Player {
     public int getMaxHealth() {
         return MAX_HEALTH;
     }
+    /** Het schild ging net op tijd omhoog. */
+    public boolean isPerfectBlock() {
+        return isBlocking && blockHeldTime <= PERFECT_WINDOW;
+    }
+
+    /** Net gedasht: een klap van nu gaat mis. */
+    /** Voor de blockbalk: loopt leeg tijdens het blocken en weer vol tijdens de cooldown. */
+    public float getBlockMeter() {
+        if (isBlocking) {
+            return Math.max(0f, 1f - blockHeldTime / MAX_BLOCK_TIME);
+        }
+        return blockCd.duration <= 0f ? 1f : 1f - blockCd.timeLeft / blockCd.duration;
+    }
+
+    public boolean isBlockReady() {
+        return blockCd.isReady();
+    }
+
+    public boolean isPerfectDodge() {
+        return health > 0 && timeSinceDash <= PERFECT_WINDOW;
+    }
+
+    public float getDashStartX() {
+        return dashStartX;
+    }
+
     public boolean isBlocking() {
         return isBlocking;
     }
@@ -347,6 +381,8 @@ public class Player {
             stunTimeLeft -= delta;
         }
 
+        timeSinceDash += delta;
+
         // Block, niet tijdens stun en max 3 sec hi?
         boolean wantsToBlock = canBlock && !stunned
                 && GameApp.isKeyPressed(blockKey) && blockHeldTime < MAX_BLOCK_TIME;
@@ -394,12 +430,17 @@ public class Player {
             dashSpeed = DASH_SPEED;
             animator.setState(CharacterAnimator.State.DASH);
             dashTimeLeft = DASH_DURATION;
+            Sfx.DASH.play();
+            timeSinceDash = 0f;
+            dashStartX = x;
             dashDirection = facingLeft ? -1f : 1f; // voorwaarde ? waarde_als_waar : waarde_als_onwaar (if-else statement)
             dashCd.start();
         } else if (canStartAttack && GameApp.isKeyJustPressed(healingKey) && healCd.isReady()) {
             healCd.start();
             healRequested = true;
         }
+
+        playSwingSound();
 
         // knockback
         if (debugKeys && GameApp.isKeyJustPressed(Input.Keys.K)) {
@@ -420,6 +461,7 @@ public class Player {
         boolean grounded = feetY <= groundUnderFeet(terrain) + 0.5f || isStandingOnPlatform(feetY, platforms);
         if (grounded && !stunned && GameApp.isKeyJustPressed(jumpKey)) {
             verticalVelocity = JUMP_SPEED;
+            Sfx.JUMP.play();
         }
 
 
@@ -536,6 +578,7 @@ public class Player {
         if (health <= 0) {
             return;
         }
+        Sfx.HEAL.play();
         health = Math.min(MAX_HEALTH, health + amount);
         healEffectTime = 0f;
     }
@@ -581,8 +624,24 @@ public class Player {
         return animator.isState(CharacterAnimator.State.DEATH) && animator.isFinished();
     }
 
+    /** De klap op het schild. */
+    public void playBlockSound() {
+        Sfx.BLOCK.play();
+    }
+
+    /** Zwaardzwaai: eenmalig aan het begin van elke zwaardaanval (de schildstoot is geen zwaai). */
+    private void playSwingSound() {
+        CharacterAnimator.State state = getMeleeAttackState();
+        if (state != swingState && state != null && state != CharacterAnimator.State.ABILITY_2
+                && "knight".equals(characterType)) {
+            Sfx.SWING.play();
+        }
+        swingState = state;
+    }
+
     private void releaseArrowIfReady(boolean shouldReleaseArrow) {
         if (shouldReleaseArrow) {
+            Sfx.BOW.play();
             float direction = facingLeft ? -1f : 1f;
             arrows.add(new Arrow(
                     x + direction * ARROW_HAND_OFFSET_X,
@@ -613,6 +672,7 @@ public class Player {
             return;
         }
         isBlocking = false;
+        Sfx.PLAYER_HURT.play();
         health = Math.max(0, health - damage);
         animator.setState(health == 0 ? CharacterAnimator.State.DEATH : CharacterAnimator.State.HURT);
     }
