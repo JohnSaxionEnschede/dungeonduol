@@ -563,6 +563,18 @@ public class YourGameScreen extends ScalableGameScreen {
         GameApp.endSpriteRendering();
     }
 
+    private void drawHealHoldBar(Player player) {
+        float progress = player.getHealHoldProgress();
+        if (progress <= 0f) {
+            return;
+        }
+        float barWidth = 80f;
+        float barX = player.getX() - barWidth / 2f;
+        float barY = player.getSpriteY() + 110f;
+        GameApp.drawRect(barX, barY, barWidth, 10f, "slate-950");
+        GameApp.drawRect(barX + 2f, barY + 2f, (barWidth - 4f) * progress, 6f, "green-400");
+    }
+
     private void updateCamera() {
         float halfViewportWidth = getWorldWidth() / 2f;
         // online volgt de camera je eigen speler, offline het midden tussen beide spelers

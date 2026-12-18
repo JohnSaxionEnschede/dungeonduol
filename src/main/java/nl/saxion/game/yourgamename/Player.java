@@ -447,6 +447,18 @@ public class Player {
             applyKnockback(1f, 400f, 0.5f);
         }
 
+        public int getPotions() {
+            return potions;
+        }
+
+        public void addPotion() {          // voor de shop later
+            potions++;
+        }
+
+        public float getHealHoldProgress() {
+            return healHoldTime / HEAL_HOLD_TIME;   // 0 = leeg, 1 = vol
+        }
+
         float moveX = 0f;
         if (!stunned && !isBlocking) {
             if (GameApp.isKeyPressed(leftKey)) {
