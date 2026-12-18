@@ -3,6 +3,8 @@ package nl.saxion.game.yourgamename;
 import com.badlogic.gdx.math.MathUtils;
 import nl.saxion.gameapp.GameApp;
 
+import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 
 /**
@@ -13,11 +15,19 @@ import java.util.List;
  *     <li>SKELETON_ARCHER - houdt afstand en schiet pijlen</li>
  *     <li>BAT - vliegt boven de spelers en duikt naar beneden om te bijten</li>
  *     <li>WEREWOLF / WEREBEAR - bewaken een eigen gebied (stationed)</li>
+ *     <li>SLIME - traag en zwak</li>
+ *     <li>ORC / ARMORED_ORC - snelle bijlvechter en zware vechter met schild</li>
+ *     <li>ARMORED_SKELETON - gepantserd skelet met hellebaard</li>
+ *     <li>ELITE_ORC / ORC_RIDER - sterke bewakers</li>
  * </ul>
  */
 public final class Monster {
 
-    public enum Kind { SKELETON, GREATSWORD_SKELETON, SKELETON_ARCHER, BAT, WEREWOLF, WEREBEAR }
+    public enum Kind {
+        SKELETON, GREATSWORD_SKELETON, SKELETON_ARCHER, BAT, WEREWOLF, WEREBEAR,
+        SLIME, ORC, ARMORED_ORC, ARMORED_SKELETON, ELITE_ORC, ORC_RIDER,
+        BLOOD_MONSTER, DEMON
+    }
 
     /** Een pijl van een skeleton archer. */
     public static final class Projectile {
@@ -61,6 +71,14 @@ public final class Monster {
                 if (player.getHealth() > 0
                         && Math.abs(player.getX() - x) <= 26f
                         && y >= player.getFeetY() - 10f && y <= player.getFeetY() + 55f) {
+                    if (player.isPerfectDodge()) {
+                        continue;
+                    }
+                    if (player.isPerfectBlock()) {
+                        player.playBlockSound();
+                        alive = false;
+                        return;
+                    }
                     float direction = Math.signum(velocityX);
                     boolean wasBlocking = player.isBlocking();
                     player.takeDamage(damage, Player.AttackType.NORMAL, direction);
@@ -139,6 +157,8 @@ public final class Monster {
         float attackCooldown;
         int poise;              // schade onder deze waarde onderbreekt de vijand niet
         float weight = 1f;      // 1 = normale knockback, lager = zwaarder
+        int coins;
+        float footRow = 57f;    // pixelrij (van 100) waarop de voeten staan
         boolean flying;
         boolean ranged;
         boolean canBlock;
@@ -175,6 +195,7 @@ public final class Monster {
                 new Attack(anim("mSkelAtk2", s + "Attack02.png", 7, 0.1f, false), 3, 88f, 10,
                         Player.AttackType.NORMAL, 300f)
         };
+        skeleton.coins = 2;
         DEFS[Kind.SKELETON.ordinal()] = skeleton;
 
         String g = "sprites/greatsword-skeleton/Greatsword_Skeleton_";
@@ -198,6 +219,7 @@ public final class Monster {
                 new Attack(anim("mGreatAtk3", g + "Attack03.png", 8, 0.1f, false), 5, 100f, 15,
                         Player.AttackType.ABILITY, 380f)
         };
+        greatsword.coins = 4;
         DEFS[Kind.GREATSWORD_SKELETON.ordinal()] = greatsword;
 
         String a = "sprites/skeleton-archer/Skeleton_Archer_";
@@ -215,6 +237,7 @@ public final class Monster {
                 new Attack(anim("mArchAtk", a + "Attack.png", 9, 0.1f, false), 6, 0f, 9,
                         Player.AttackType.NORMAL, 0f)
         };
+        archer.coins = 2;
         DEFS[Kind.SKELETON_ARCHER.ordinal()] = archer;
 
         String b = "sprites/bat/Bat_";
@@ -224,7 +247,7 @@ public final class Monster {
         bat.speed = 150f;
         bat.attackCooldown = 1.9f;
         bat.flying = true;
-        bat.hitHalfWidth = 34f;
+        bat.hitHalfWidth = 46f;
         bat.idle = anim("mBatFly", b + "Flying.png", 6, 0.08f, true);
         bat.walk = bat.idle;
         bat.hurt = anim("mBatHurt", b + "Hurt.png", 4, 0.1f, false);
@@ -235,15 +258,16 @@ public final class Monster {
                 new Attack(anim("mBatAtk2", b + "Attack02.png", 7, 0.09f, false), 4, 55f, 8,
                         Player.AttackType.NORMAL, 160f)
         };
+        bat.coins = 1;
         DEFS[Kind.BAT.ordinal()] = bat;
 
         String w = "sprites/werewolf/Werewolf_";
         Def wolf = new Def();
         wolf.name = "Werewolf";
         wolf.maxHealth = 180;
-        wolf.speed = 165f;
+        wolf.speed = 140f;
         wolf.size = 210f;
-        wolf.attackCooldown = 1.3f;
+        wolf.attackCooldown = 2.4f;
         wolf.poise = 25;
         wolf.weight = 0.6f;
         wolf.hitHalfWidth = 42f;
@@ -252,11 +276,12 @@ public final class Monster {
         wolf.hurt = anim("mWolfHurt", w + "Hurt.png", 4, 0.1f, false);
         wolf.death = anim("mWolfDeath", w + "Death.png", 4, 0.18f, false);
         wolf.attacks = new Attack[]{
-                new Attack(anim("mWolfAtk1", w + "Attack01.png", 9, 0.08f, false), 5, 85f, 12,
+                new Attack(anim("mWolfAtk1", w + "Attack01.png", 9, 0.11f, false), 5, 85f, 12,
                         Player.AttackType.NORMAL, 320f),
-                new Attack(anim("mWolfAtk2", w + "Attack02.png", 13, 0.08f, false), 8, 110f, 18,
+                new Attack(anim("mWolfAtk2", w + "Attack02.png", 13, 0.11f, false), 8, 110f, 18,
                         Player.AttackType.HEAVY, 420f).lunge(4, 7, 380f)
         };
+        wolf.coins = 14;
         DEFS[Kind.WEREWOLF.ordinal()] = wolf;
 
         String r = "sprites/werebear/Werebear_";
@@ -281,7 +306,233 @@ public final class Monster {
                 new Attack(anim("mBearAtk3", r + "Attack03.png", 9, 0.1f, false), 5, 135f, 18,
                         Player.AttackType.ABILITY, 400f).bothSides()
         };
+        bear.coins = 16;
         DEFS[Kind.WEREBEAR.ordinal()] = bear;
+
+        String slimePath = "sprites/slime/Slime_";
+        Def slime = new Def();
+        slime.name = "Slime";
+        slime.maxHealth = 35;
+        slime.speed = 55f;
+        slime.attackCooldown = 1.8f;
+        slime.hitHalfWidth = 30f;
+        slime.idle = anim("mSlimeIdle", slimePath + "Idle.png", 6, 0.13f, true);
+        slime.walk = anim("mSlimeWalk", slimePath + "Walk.png", 6, 0.1f, true);
+        slime.hurt = anim("mSlimeHurt", slimePath + "Hurt.png", 4, 0.11f, false);
+        slime.death = anim("mSlimeDeath", slimePath + "Death.png", 4, 0.16f, false);
+        slime.attacks = new Attack[]{
+                new Attack(anim("mSlimeAtk1", slimePath + "Attack01.png", 6, 0.1f, false), 3, 75f, 6,
+                        Player.AttackType.NORMAL, 180f),
+                new Attack(anim("mSlimeAtk2", slimePath + "Attack02.png", 12, 0.1f, false), 8, 80f, 10,
+                        Player.AttackType.NORMAL, 260f)
+        };
+        slime.coins = 1;
+        DEFS[Kind.SLIME.ordinal()] = slime;
+
+        String orcPath = "sprites/orc/Orc_";
+        Def orc = new Def();
+        orc.name = "Orc";
+        orc.maxHealth = 70;
+        orc.speed = 95f;
+        orc.attackCooldown = 1.5f;
+        orc.idle = anim("mOrcIdle", orcPath + "Idle.png", 6, 0.13f, true);
+        orc.walk = anim("mOrcWalk", orcPath + "Walk.png", 8, 0.1f, true);
+        orc.hurt = anim("mOrcHurt", orcPath + "Hurt.png", 4, 0.11f, false);
+        orc.death = anim("mOrcDeath", orcPath + "Death.png", 4, 0.16f, false);
+        orc.attacks = new Attack[]{
+                new Attack(anim("mOrcAtk1", orcPath + "Attack01.png", 6, 0.1f, false), 3, 78f, 9,
+                        Player.AttackType.NORMAL, 280f),
+                new Attack(anim("mOrcAtk2", orcPath + "Attack02.png", 6, 0.1f, false), 3, 80f, 11,
+                        Player.AttackType.NORMAL, 300f)
+        };
+        orc.coins = 2;
+        DEFS[Kind.ORC.ordinal()] = orc;
+
+        String armoredOrcPath = "sprites/armored-orc/Armored_Orc_";
+        Def armoredOrc = new Def();
+        armoredOrc.name = "Armored Orc";
+        armoredOrc.maxHealth = 120;
+        armoredOrc.speed = 65f;
+        armoredOrc.attackCooldown = 1.9f;
+        armoredOrc.poise = 20;
+        armoredOrc.weight = 0.6f;
+        armoredOrc.hitHalfWidth = 42f;
+        armoredOrc.canBlock = true;
+        armoredOrc.idle = anim("mArmoredOrcIdle", armoredOrcPath + "Idle.png", 6, 0.13f, true);
+        armoredOrc.walk = anim("mArmoredOrcWalk", armoredOrcPath + "Walk.png", 8, 0.1f, true);
+        armoredOrc.hurt = anim("mArmoredOrcHurt", armoredOrcPath + "Hurt.png", 4, 0.11f, false);
+        armoredOrc.death = anim("mArmoredOrcDeath", armoredOrcPath + "Death.png", 4, 0.16f, false);
+        armoredOrc.block = anim("mArmoredOrcBlock", armoredOrcPath + "Block.png", 4, 0.08f, false);
+        armoredOrc.attacks = new Attack[]{
+                new Attack(anim("mArmoredOrcAtk1", armoredOrcPath + "Attack01.png", 7, 0.1f, false), 4, 80f, 12,
+                        Player.AttackType.NORMAL, 340f),
+                new Attack(anim("mArmoredOrcAtk2", armoredOrcPath + "Attack02.png", 8, 0.1f, false), 5, 95f, 13,
+                        Player.AttackType.NORMAL, 360f),
+                new Attack(anim("mArmoredOrcAtk3", armoredOrcPath + "Attack03.png", 9, 0.1f, false), 5, 90f, 15,
+                        Player.AttackType.ABILITY, 400f).bothSides()
+        };
+        armoredOrc.coins = 4;
+        DEFS[Kind.ARMORED_ORC.ordinal()] = armoredOrc;
+
+        String armoredSkeletonPath = "sprites/armored-skeleton/Armored_Skeleton_";
+        Def armoredSkeleton = new Def();
+        armoredSkeleton.name = "Armored Skeleton";
+        armoredSkeleton.maxHealth = 90;
+        armoredSkeleton.speed = 70f;
+        armoredSkeleton.attackCooldown = 1.7f;
+        armoredSkeleton.poise = 15;
+        armoredSkeleton.weight = 0.7f;
+        armoredSkeleton.idle = anim("mArmoredSkeletonIdle", armoredSkeletonPath + "Idle.png", 6, 0.13f, true);
+        armoredSkeleton.walk = anim("mArmoredSkeletonWalk", armoredSkeletonPath + "Walk.png", 8, 0.1f, true);
+        armoredSkeleton.hurt = anim("mArmoredSkeletonHurt", armoredSkeletonPath + "Hurt.png", 4, 0.11f, false);
+        armoredSkeleton.death = anim("mArmoredSkeletonDeath", armoredSkeletonPath + "Death.png", 4, 0.16f, false);
+        armoredSkeleton.attacks = new Attack[]{
+                new Attack(anim("mArmoredSkeletonAtk1", armoredSkeletonPath + "Attack01.png", 8, 0.1f, false), 4, 90f, 10,
+                        Player.AttackType.NORMAL, 320f),
+                new Attack(anim("mArmoredSkeletonAtk2", armoredSkeletonPath + "Attack02.png", 9, 0.1f, false), 3, 75f, 13,
+                        Player.AttackType.HEAVY, 380f).bothSides()
+        };
+        armoredSkeleton.coins = 3;
+        DEFS[Kind.ARMORED_SKELETON.ordinal()] = armoredSkeleton;
+
+        String eliteOrcPath = "sprites/elite-orc/Elite_Orc_";
+        Def eliteOrc = new Def();
+        eliteOrc.name = "Elite Orc";
+        eliteOrc.maxHealth = 260;
+        eliteOrc.speed = 90f;
+        eliteOrc.size = 220f;
+        eliteOrc.attackCooldown = 1.7f;
+        eliteOrc.poise = 30;
+        eliteOrc.weight = 0.4f;
+        eliteOrc.hitHalfWidth = 48f;
+        eliteOrc.idle = anim("mEliteOrcIdle", eliteOrcPath + "Idle.png", 6, 0.13f, true);
+        eliteOrc.walk = anim("mEliteOrcWalk", eliteOrcPath + "Walk.png", 8, 0.1f, true);
+        eliteOrc.hurt = anim("mEliteOrcHurt", eliteOrcPath + "Hurt.png", 4, 0.11f, false);
+        eliteOrc.death = anim("mEliteOrcDeath", eliteOrcPath + "Death.png", 4, 0.16f, false);
+        eliteOrc.attacks = new Attack[]{
+                new Attack(anim("mEliteOrcAtk1", eliteOrcPath + "Attack01.png", 7, 0.1f, false), 3, 95f, 15,
+                        Player.AttackType.NORMAL, 380f),
+                new Attack(anim("mEliteOrcAtk2", eliteOrcPath + "Attack02.png", 11, 0.1f, false), 2, 105f, 17,
+                        Player.AttackType.ABILITY, 400f).bothSides(),
+                new Attack(anim("mEliteOrcAtk3", eliteOrcPath + "Attack03.png", 9, 0.1f, false), 4, 115f, 22,
+                        Player.AttackType.HEAVY, 460f)
+        };
+        eliteOrc.coins = 18;
+        DEFS[Kind.ELITE_ORC.ordinal()] = eliteOrc;
+
+        String riderPath = "sprites/orc-rider/Orc_Rider_";
+        Def rider = new Def();
+        rider.name = "Orc Rider";
+        rider.maxHealth = 220;
+        rider.speed = 145f;
+        rider.size = 220f;
+        rider.attackCooldown = 1.5f;
+        rider.poise = 25;
+        rider.weight = 0.5f;
+        rider.hitHalfWidth = 50f;
+        rider.canBlock = true;
+        rider.idle = anim("mOrcRiderIdle", riderPath + "Idle.png", 6, 0.13f, true);
+        rider.walk = anim("mOrcRiderWalk", riderPath + "Walk.png", 8, 0.1f, true);
+        rider.hurt = anim("mOrcRiderHurt", riderPath + "Hurt.png", 4, 0.11f, false);
+        rider.death = anim("mOrcRiderDeath", riderPath + "Death.png", 4, 0.16f, false);
+        rider.block = anim("mOrcRiderBlock", riderPath + "Block.png", 4, 0.08f, false);
+        rider.attacks = new Attack[]{
+                new Attack(anim("mOrcRiderAtk1", riderPath + "Attack01.png", 8, 0.1f, false), 4, 95f, 12,
+                        Player.AttackType.NORMAL, 340f).lunge(3, 5, 300f),
+                new Attack(anim("mOrcRiderAtk2", riderPath + "Attack02.png", 9, 0.1f, false), 5, 110f, 18,
+                        Player.AttackType.HEAVY, 440f),
+                new Attack(anim("mOrcRiderAtk3", riderPath + "Attack03.png", 11, 0.1f, false), 6, 105f, 15,
+                        Player.AttackType.ABILITY, 380f).bothSides()
+        };
+        rider.coins = 16;
+        DEFS[Kind.ORC_RIDER.ordinal()] = rider;
+
+        String bloodPath = "sprites/blood_monster/Blood Monster_A_";
+        Def blood = new Def();
+        blood.name = "Blood Monster";
+        blood.maxHealth = 90;
+        blood.speed = 80f;
+        blood.attackCooldown = 1.7f;
+        blood.poise = 15;
+        blood.weight = 0.7f;
+        blood.hitHalfWidth = 40f;
+        blood.idle = anim("mBloodIdle", bloodPath + "Idle.png", 6, 0.13f, true);
+        blood.walk = anim("mBloodWalk", bloodPath + "Walk.png", 8, 0.1f, true);
+        blood.hurt = anim("mBloodHurt", bloodPath + "Hurt.png", 4, 0.11f, false);
+        blood.death = anim("mBloodDeath", bloodPath + "Death.png", 4, 0.16f, false);
+        blood.attacks = new Attack[]{
+                new Attack(anim("mBloodAtk1", bloodPath + "Attack01.png", 8, 0.09f, false), 4, 85f, 11,
+                        Player.AttackType.NORMAL, 300f),
+                new Attack(anim("mBloodAtk2", bloodPath + "Attack02.png", 8, 0.1f, false), 5, 95f, 14,
+                        Player.AttackType.ABILITY, 340f)
+        };
+        blood.coins = 3;
+        DEFS[Kind.BLOOD_MONSTER.ordinal()] = blood;
+
+        String demonPath = "sprites/demon/Demon_A_";
+        Def demon = new Def();
+        demon.name = "Demon";
+        demon.maxHealth = 320;
+        demon.speed = 105f;
+        demon.size = 270f;
+        demon.attackCooldown = 1.6f;
+        demon.poise = 30;
+        demon.weight = 0.4f;
+        demon.hitHalfWidth = 46f;
+        demon.idle = anim("mDemonIdle", demonPath + "Idle.png", 6, 0.13f, true);
+        demon.walk = anim("mDemonWalk", demonPath + "Walk.png", 8, 0.09f, true);
+        demon.hurt = anim("mDemonHurt", demonPath + "Hurt.png", 4, 0.11f, false);
+        demon.death = anim("mDemonDeath", demonPath + "Death.png", 4, 0.2f, false);
+        demon.attacks = new Attack[]{
+                new Attack(anim("mDemonAtk1", demonPath + "Attack01.png", 7, 0.1f, false), 4, 100f, 16,
+                        Player.AttackType.NORMAL, 380f),
+                new Attack(anim("mDemonAtk2", demonPath + "Attack02.png", 7, 0.11f, false), 3, 105f, 22,
+                        Player.AttackType.HEAVY, 440f)
+        };
+        demon.coins = 22;
+        DEFS[Kind.DEMON.ordinal()] = demon;
+    }
+
+    /** Druk op de spelers: alle vijanden lopen sneller en vallen vaker aan. */
+    private static final float SPEED_PRESSURE = 1.15f;
+    private static final float COOLDOWN_PRESSURE = 0.75f;
+    /** Een bewaker onder de helft van zijn leven. */
+    private static final float ENRAGED_SPEED = 1.35f;
+    private static final float ENRAGED_COOLDOWN = 0.65f;
+    /** Elke klap duwt een bewaker minstens zo hard terug, ook als hij woedend is. */
+    private static final float BOSS_KNOCKBACK = 260f;
+    private static final float BOSS_SIZE = 2f;          // bewakers zijn dubbel zo groot
+    private static final float BOSS_REACH = 1.6f;       // hun wapens reiken dus ook verder
+    private static final float BOSS_WIDTH = 1.8f;
+    private static final float WARNING_TIME = 0.28f;    // zo lang voor de klap verschijnt de waarschuwing
+    private static final float PARRY_STUN = 1.3f;
+    private static final float BOSS_PARRY_STUN = 0.8f;
+    private static final float DODGE_STUN = 0.6f;
+    private static final float EXPOSED_TIME = 1.8f;
+    private static final float SPECIAL_WINDUP = 0.9f;
+    private static final float SPECIAL_PAUSE = 7f;
+    private static final float ENRAGED_SPECIAL_PAUSE = 4.5f;
+    private static final float SHOCKWAVE_SPEED = 430f;
+    private static final float SHOCKWAVE_RANGE = 650f;
+    private static final float SHOCKWAVE_HEIGHT = 40f;     // hoger dan dit = eroverheen gesprongen
+    private static final int SHOCKWAVE_DAMAGE = 18;
+    private static final float SLAM_STUCK_TIME = 1.6f;
+    private static final float CHARGE_SPEED = 620f;
+    private static final float CHARGE_HEIGHT = 60f;
+    private static final float CHARGE_OVERSHOOT = 140f;
+    private static final int CHARGE_DAMAGE = 22;
+    private static final float CRASH_STUN_TIME = 2f;
+    private static final int FIRE_VOLLEYS = 3;
+    private static final float FIRE_GAP = 1.1f;
+    private static final float FIRE_CAST_TIME = 3.6f;
+    private static final float FIRE_HALF_WIDTH = 42f;
+    private static final int FIRE_DAMAGE = 16;
+
+    static {
+        for (Def def : DEFS) {
+            def.speed *= SPEED_PRESSURE;
+            def.attackCooldown *= COOLDOWN_PRESSURE;
+        }
     }
 
     public static void loadAssets() {
@@ -322,7 +573,7 @@ public final class Monster {
 
     private static final float GROUND_VERTICAL_RANGE = 65f;   // hoe hoog een speler mag staan om geraakt te worden
     private static final float ARROW_SPEED = 470f;
-    private static final float BAT_HOVER_HEIGHT = 115f;
+    private static final float BAT_HOVER_HEIGHT = 55f;   // binnen bereik van zwaard en pijl
     private static final float CORPSE_TIME = 1.6f;
     private static final float SPAWN_FADE_TIME = 0.4f;
     private static final float PROVOKED_TIME = 4f;
@@ -365,6 +616,68 @@ public final class Monster {
     private float bobTime;
     private float hoverSide = 1f;
     private boolean confined;       // eenmaal in beeld: niet meer uit beeld lopen
+    private boolean enraged;
+    private boolean minion;         // opgeroepen hulp van een bewaker
+    private boolean looted;
+    private boolean sealed;         // bewaker wacht: onkwetsbaar tot zijn arena dicht is
+    private float exposedTime;      // na een perfecte block/dodge: dubbele schade
+    private Player defender;
+    private boolean dodged;
+
+    // ---- speciale aanval van een bewaker: werebear slaat op de grond, orc rider stormt ----
+    private enum Special { NONE, WINDUP, CHARGE, RECOVER }
+
+    /** Een schokgolf over de grond: spring eroverheen of ga op een platform staan. */
+    public static final class Shockwave {
+        private float x;
+        private final float direction;
+        private float travelled;
+        private final List<Player> hit = new ArrayList<>();
+
+        private Shockwave(float x, float direction) {
+            this.x = x;
+            this.direction = direction;
+        }
+
+        public float getX() {
+            return x;
+        }
+    }
+
+    /** Vuurzuil onder de voeten: eerst een rode plek op de grond, dan schiet het vuur omhoog. */
+    public static final class Flame {
+        public static final float EMBERS = 1.0f;     // eerst alleen pixels op de grond
+        public static final float WARNING = 1.5f;    // daarna kleine vlammen, dan pas de zuil
+        public static final float RISE = 0.35f;      // zo lang duurt het omhoogschieten
+        public static final float BURNING = 1.0f;
+        public static final float HEIGHT = 200f;    // een laag platform is niet hoog genoeg
+        private final float x;
+        private float age;
+        private final List<Player> hit = new ArrayList<>();
+
+        private Flame(float x) {
+            this.x = x;
+        }
+
+        public float getX() {
+            return x;
+        }
+
+        public float getAge() {
+            return age;
+        }
+    }
+
+    private final List<Flame> flames = new ArrayList<>();
+    private int volleys;
+    private Special special = Special.NONE;
+    private float specialTime;
+    private float specialCooldown = 3f;
+    private float chargeDirection;
+    private float chargeEnd;        // waar de stormloop stopt: net voorbij de speler
+    private final List<Player> chargeHit = new ArrayList<>();
+    private final List<Shockwave> shockwaves = new ArrayList<>();
+    private boolean crashed;
 
     /** Een vijand uit een wave (loopt/vliegt gewoon op de spelers af). */
     public Monster(Kind kind, float x, float groundY) {
@@ -394,12 +707,106 @@ public final class Monster {
         this.hoverSide = MathUtils.randomBoolean() ? 1f : -1f;
     }
 
+    /** Hulp die een woedende bewaker oproept: blijft in het gebied en gaat meteen aanvallen. */
+    public static Monster minion(Kind kind, float x, float groundY, float areaLeft, float areaRight) {
+        Monster monster = new Monster(kind, x, groundY, true, areaLeft, areaRight);
+        monster.minion = true;
+        return monster;
+    }
+
+    /** @return true precies één keer: als een bewaker onder de helft van zijn leven komt */
+    public boolean consumeEnrage() {
+        if (!isBoss() || enraged || health <= 0 || health > def.maxHealth / 2) {
+            return false;
+        }
+        enraged = true;
+        roar();
+        Sfx.ENRAGE.play();
+        provokedTime = 600f;
+        attackCooldown = 0f;
+        return true;
+    }
+
+    /** @return de munten die vrijkomen: eenmalig, zodra de vijand dood is */
+    public int consumeLoot() {
+        if (health > 0 || looted) {
+            return 0;
+        }
+        looted = true;
+        return minion ? 1 : def.coins;
+    }
+
+    /** De klap komt bijna: nu blocken of dashen. */
+    public boolean isAboutToStrike() {
+        if (health <= 0 || def.ranged || attack == null || attackHit) {
+            return false;
+        }
+        float left = attack.hitFrame * attack.anim.frameTime - animationTime;
+        return left <= WARNING_TIME;
+    }
+
+    /** @return de speler die net perfect verdedigde (eenmalig), anders null */
+    public Player consumeDefender() {
+        Player result = defender;
+        defender = null;
+        return result;
+    }
+
+    public boolean wasDodged() {
+        return dodged;
+    }
+
+    public void seal() {
+        sealed = true;
+    }
+
+    public void unseal() {
+        sealed = false;
+    }
+
+    /** Elke bewaker heeft zijn eigen stem. */
+    public void roar() {
+        Sfx voice = switch (kind) {
+            case WEREWOLF -> Sfx.ROAR_WOLF;
+            case WEREBEAR -> Sfx.ROAR_BEAR;
+            case ORC_RIDER -> Sfx.ROAR_RIDER;
+            case DEMON -> Sfx.ROAR_DEMON;
+            default -> Sfx.ROAR_ORC;
+        };
+        voice.play();
+    }
+
+    public boolean isBoss() {
+        return stationed && !minion;
+    }
+
+    public float getGroundY() {
+        return groundY;
+    }
+
+    public float getAreaLeft() {
+        return homeLeft;
+    }
+
+    public float getAreaRight() {
+        return homeRight;
+    }
+
+    private float speed() {
+        return def.speed * (enraged ? ENRAGED_SPEED : 1f);
+    }
+
     public void update(float delta, Player[] players, List<Projectile> projectiles) {
         spawnTime += delta;
         hurtFlash = Math.max(0f, hurtFlash - delta);
+        exposedTime = Math.max(0f, exposedTime - delta);
         bobTime += delta;
 
+        updateShockwaves(delta, players);
+        updateFlames(delta, players);
+
         if (health <= 0) {
+            special = Special.NONE;
             updateKnockback(delta);
             if (def.flying && y > groundY + 20f) {
                 fallVelocity += 1400f * delta;
@@ -414,6 +821,15 @@ public final class Monster {
         attackCooldown = Math.max(0f, attackCooldown - delta);
         blockCooldown = Math.max(0f, blockCooldown - delta);
         provokedTime = Math.max(0f, provokedTime - delta);
+
+        if (special != Special.NONE) {
+            updateSpecial(delta, players);
+            return;
+        }
+        specialCooldown = Math.max(0f, specialCooldown - delta);
+        if (hasSpecial() && specialCooldown <= 0f && attack == null && stunTimeLeft <= 0f && startSpecial(players)) {
+            return;
+        }
 
         if (stunTimeLeft > 0f) {
             stunTimeLeft = Math.max(0f, stunTimeLeft - delta);
@@ -439,11 +855,232 @@ public final class Monster {
 
         if (def.flying) {
             updateBat(delta, players);
+            if (stationed) {   // boven zijn eigen plateau blijven, niet de grond in
+                x = clampToLeash(x);
+                y = Math.max(y, groundY + 20f);
+            }
         } else if (def.ranged) {
             updateArcher(delta, players, projectiles);
         } else {
             updateMelee(delta, players);
         }
+    }
+
+    // ---- speciale aanvallen ----
+
+    private boolean hasSpecial() {
+        return isBoss() && (kind == Kind.WEREBEAR || kind == Kind.ORC_RIDER || kind == Kind.DEMON);
+    }
+
+    /** Begint alleen als er iemand in of vlak bij het gebied is (ook op een platform). */
+    private boolean startSpecial(Player[] players) {
+        if (sealed) {
+            return false;
+        }
+        for (Player player : players) {
+            if (player.getHealth() > 0 && player.getX() > homeLeft - 150f && player.getX() < homeRight + 150f) {
+                special = Special.WINDUP;
+                specialTime = 0f;
+                blockTimeLeft = 0f;
+                if (kind == Kind.ORC_RIDER) {
+                    aimCharge(players);
+                    setAnimation(def.idle);
+                } else if (kind == Kind.DEMON) {
+                    volleys = 0;
+                    setAnimation(def.attacks[1].anim);
+                } else {
+                    setAnimation(def.attacks[2].anim);
+                }
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Richt de stormloop op de dichtstbijzijnde levende speler, tot net voorbij die speler. */
+    private void aimCharge(Player[] players) {
+        Player target = null;
+        for (Player player : players) {
+            if (player.getHealth() > 0 && player.getX() > homeLeft - 150f && player.getX() < homeRight + 150f
+                    && (target == null || Math.abs(player.getX() - x) < Math.abs(target.getX() - x))) {
+                target = player;
+            }
+        }
+        if (target == null) {
+            return;     // niemand meer: houd de laatste richting aan
+        }
+        chargeDirection = target.getX() < x ? -1f : 1f;
+        facingLeft = chargeDirection < 0f;
+        chargeEnd = MathUtils.clamp(target.getX() + chargeDirection * CHARGE_OVERSHOOT,
+                homeLeft - NORMAL_LEASH, homeRight + NORMAL_LEASH);
+    }
+
+    private void updateSpecial(float delta, Player[] players) {
+        specialTime += delta;
+        if (special == Special.WINDUP && kind == Kind.DEMON) {
+            castFire(players);
+            return;
+        }
+        if (special == Special.WINDUP) {
+            if (kind == Kind.WEREBEAR) {
+                // langzaam uithalen: de klap valt aan het eind van de opbouw
+                Attack slam = def.attacks[2];
+                frame = Math.min(slam.hitFrame - 1, (int) (specialTime / SPECIAL_WINDUP * slam.hitFrame));
+            } else {
+                aimCharge(players);     // blijft de speler volgen tot hij vertrekt
+                advanceAnimation(delta);
+            }
+            if (specialTime >= SPECIAL_WINDUP) {
+                specialTime = 0f;
+                if (kind == Kind.WEREBEAR) {
+                    Sfx.SLAM.play();
+                    shockwaves.add(new Shockwave(x, -1f));
+                    shockwaves.add(new Shockwave(x, 1f));
+                    frame = def.attacks[2].hitFrame;
+                    special = Special.RECOVER;
+                    exposedTime = SLAM_STUCK_TIME;      // poten zitten vast: dubbele schade
+                } else {
+                    chargeHit.clear();
+                    special = Special.CHARGE;
+                    Sfx.CHARGE.play();
+                    setAnimation(def.walk);
+                }
+            }
+            return;
+        }
+        if (special == Special.CHARGE) {
+            advanceAnimation(delta * 2f);
+            x += chargeDirection * CHARGE_SPEED * delta;
+            for (Player player : players) {
+                if (player.getHealth() > 0 && !chargeHit.contains(player) && Math.abs(player.getX() - x) < 60f
+                        && player.getFeetY() - groundY < CHARGE_HEIGHT && !player.isPerfectDodge()) {
+                    chargeHit.add(player);
+                    player.takeDamage(CHARGE_DAMAGE, Player.AttackType.ABILITY, chargeDirection);
+                    player.applyKnockback(chargeDirection, 420f, 0.35f);
+                }
+            }
+            if ((chargeEnd - x) * chargeDirection <= 0f) {
+                x = chargeEnd;
+                crashed = true;
+                endSpecial();
+                exposedTime = CRASH_STUN_TIME;
+                stun(CRASH_STUN_TIME);
+                setAnimation(def.idle);
+            }
+            return;
+        }
+        // RECOVER: vast na de grondslag
+        if (specialTime >= SLAM_STUCK_TIME) {
+            endSpecial();
+            setAnimation(def.idle);
+        }
+    }
+
+    /** De demon houdt zijn wapen omhoog en zet een paar keer vuur onder elke speler. */
+    private void castFire(Player[] players) {
+        frame = 1;
+        if (volleys < FIRE_VOLLEYS && specialTime >= volleys * FIRE_GAP) {
+            volleys++;
+            for (Player player : players) {
+                if (player.getHealth() > 0 && player.getX() > homeLeft - 150f && player.getX() < homeRight + 150f) {
+                    flames.add(new Flame(player.getX()));
+                    if (enraged) {      // ook ernaast, dus verder wegrennen
+                        flames.add(new Flame(player.getX() + (player.getX() < x ? -130f : 130f)));
+                    }
+                }
+            }
+        }
+        if (specialTime >= FIRE_CAST_TIME) {
+            specialTime = 0f;
+            special = Special.RECOVER;
+            frame = def.attacks[1].hitFrame;
+            exposedTime = SLAM_STUCK_TIME;      // uitgeput: dubbele schade
+        }
+    }
+
+    private void updateFlames(float delta, Player[] players) {
+        if (health <= 0) {
+            flames.clear();
+            return;
+        }
+        Iterator<Flame> iterator = flames.iterator();
+        while (iterator.hasNext()) {
+            Flame flame = iterator.next();
+            boolean warning = flame.age < Flame.WARNING;
+            flame.age += delta;
+            if (flame.age < Flame.WARNING) {
+                continue;
+            }
+            if (warning) {
+                Sfx.FIRE.play();
+            }
+            if (flame.age < Flame.WARNING + Flame.RISE / 2f) {
+                continue;
+            }
+            for (Player player : players) {
+                if (player.getHealth() > 0 && !flame.hit.contains(player)
+                        && Math.abs(player.getX() - flame.x) < FIRE_HALF_WIDTH
+                        && player.getFeetY() - groundY < Flame.HEIGHT && !player.isPerfectDodge()) {
+                    flame.hit.add(player);
+                    player.takeDamage(FIRE_DAMAGE, Player.AttackType.ABILITY, player.getX() < flame.x ? -1f : 1f);
+                }
+            }
+            if (flame.age > Flame.WARNING + Flame.BURNING) {
+                iterator.remove();
+            }
+        }
+    }
+
+    public List<Flame> getFlames() {
+        return flames;
+    }
+
+    private void endSpecial() {
+        special = Special.NONE;
+        specialCooldown = enraged ? ENRAGED_SPECIAL_PAUSE : SPECIAL_PAUSE;
+    }
+
+    private void updateShockwaves(float delta, Player[] players) {
+        Iterator<Shockwave> iterator = shockwaves.iterator();
+        while (iterator.hasNext()) {
+            Shockwave wave = iterator.next();
+            wave.x += wave.direction * SHOCKWAVE_SPEED * delta;
+            wave.travelled += SHOCKWAVE_SPEED * delta;
+            for (Player player : players) {
+                if (player.getHealth() > 0 && !wave.hit.contains(player) && Math.abs(player.getX() - wave.x) < 24f
+                        && player.getFeetY() - groundY < SHOCKWAVE_HEIGHT && !player.isPerfectDodge()) {
+                    wave.hit.add(player);
+                    player.takeDamage(SHOCKWAVE_DAMAGE, Player.AttackType.ABILITY, wave.direction);
+                    player.applyKnockback(wave.direction, 260f, 0.25f);
+                }
+            }
+            // de golf blijft op het plateau van de bewaker
+            if (wave.travelled > SHOCKWAVE_RANGE || wave.x < homeLeft - 180f || wave.x > homeRight + 180f) {
+                iterator.remove();
+            }
+        }
+    }
+
+    public List<Shockwave> getShockwaves() {
+        return shockwaves;
+    }
+
+    /** Waarschuwing tijdens de opbouw: wat moet de speler doen? Anders null. */
+    public String getSpecialWarning() {
+        if (special != Special.WINDUP || health <= 0) {
+            return null;
+        }
+        if (kind == Kind.DEMON) {
+            return "KEEP MOVING!";
+        }
+        return kind == Kind.WEREBEAR ? "JUMP!" : "GET UP HIGH!";
+    }
+
+    /** @return true precies één keer na een botsing aan het eind van een stormloop */
+    public boolean consumeCrash() {
+        boolean result = crashed;
+        crashed = false;
+        return result;
     }
 
     // ---- lopende vechters (skeleton, greatsword, werewolf, werebear) ----
@@ -455,11 +1092,7 @@ public final class Monster {
         }
         Player target = findTarget(players);
         if (target == null) {
-            if (stationed) {
-                patrol(delta);
-            } else {
-                setAnimation(def.idle);
-            }
+            prowl(delta, players);
             advanceAnimation(delta);
             return;
         }
@@ -467,14 +1100,15 @@ public final class Monster {
         float distance = target.getX() - x;
         facingLeft = distance < 0f;
         Attack planned = def.attacks[nextAttack];
-        if (Math.abs(distance) <= planned.range * 0.9f && attackCooldown <= 0f) {
+        float range = planned.range * reachScale();
+        if (Math.abs(distance) <= range * 0.9f && attackCooldown <= 0f) {
             startAttack(planned);
             updateAttack(delta, players);
             return;
         }
-        if (Math.abs(distance) > planned.range * 0.7f) {
+        if (Math.abs(distance) > range * 0.7f) {
             float before = x;
-            x += Math.signum(distance) * def.speed * delta;
+            x += Math.signum(distance) * speed() * delta;
             x = clampToLeash(x);
             setAnimation(x != before ? def.walk : def.idle);
         } else {
@@ -497,7 +1131,51 @@ public final class Monster {
             return;
         }
         facingLeft = distance < 0f;
-        x += Math.signum(distance) * def.speed * 0.45f * delta;
+        x += Math.signum(distance) * speed() * 0.45f * delta;
+        setAnimation(def.walk);
+    }
+
+    /**
+     * Niemand bereikbaar (spelers op een platform of hoger/lager): onrustig heen en weer lopen onder
+     * de dichtstbijzijnde speler. Een bewaker doet dat alleen voor spelers in zijn gebied.
+     */
+    private void prowl(float delta, Player[] players) {
+        Player below = null;
+        for (Player player : players) {
+            boolean inReach = !stationed || (player.getX() >= homeLeft - 80f && player.getX() <= homeRight + 80f);
+            if (player.getHealth() > 0 && inReach
+                    && (below == null || Math.abs(player.getX() - x) < Math.abs(below.getX() - x))) {
+                below = player;
+            }
+        }
+        if (below == null) {
+            if (stationed) {
+                patrol(delta);
+            } else {
+                setAnimation(def.idle);
+            }
+            return;
+        }
+        if (patrolPause > 0f) {
+            patrolPause -= delta;
+            setAnimation(def.idle);
+            return;
+        }
+        // doel niet te ver van de speler houden (die kan intussen verplaatst zijn)
+        float distance = patrolTarget - x;
+        if (Math.abs(distance) < 8f || Math.abs(patrolTarget - below.getX()) > 180f) {
+            float side = x < below.getX() ? 1f : -1f;            // naar de andere kant
+            patrolTarget = below.getX() + side * MathUtils.random(50f, 160f);
+            patrolPause = MathUtils.random(0.1f, 0.5f);
+            setAnimation(def.idle);
+            return;
+        }
+        facingLeft = distance < 0f;
+        float before = x;
+        x = clampToLeash(x + Math.signum(distance) * speed() * 0.7f * delta);
+        if (x == before) {
+            patrolTarget = x;       // tegen de rand van het gebied: nieuw doel
+        }
         setAnimation(def.walk);
     }
 
@@ -532,7 +1210,7 @@ public final class Monster {
 
         Player target = findTarget(players);
         if (target == null) {
-            setAnimation(def.idle);
+            prowl(delta, players);
             advanceAnimation(delta);
             return;
         }
@@ -541,11 +1219,11 @@ public final class Monster {
         if (abs < 230f && attackCooldown > 0.6f) {
             // te dichtbij: achteruit lopen
             facingLeft = distance > 0f;
-            x -= Math.signum(distance) * def.speed * 0.85f * delta;
+            x -= Math.signum(distance) * speed() * 0.85f * delta;
             setAnimation(def.walk);
         } else if (abs > 560f) {
             facingLeft = distance < 0f;
-            x += Math.signum(distance) * def.speed * delta;
+            x += Math.signum(distance) * speed() * delta;
             setAnimation(def.walk);
         } else {
             facingLeft = distance < 0f;
@@ -567,7 +1245,7 @@ public final class Monster {
                 // tijdens de aanval naar de speler toe duiken
                 float diveX = target.getX() - (facingLeft ? -28f : 28f);
                 float diveY = target.getFeetY() + 22f;
-                float maxStepX = def.speed * 2.2f * delta;
+                float maxStepX = speed() * 2.2f * delta;
                 float maxStepY = 520f * delta;
                 x += MathUtils.clamp(diveX - x, -maxStepX, maxStepX);
                 y += MathUtils.clamp(diveY - y, -maxStepY, maxStepY);
@@ -581,7 +1259,7 @@ public final class Monster {
             hoverX = x;
             hoverY = groundY + BAT_HOVER_HEIGHT + 120f;
         } else {
-            hoverX = target.getX() + hoverSide * 110f;
+            hoverX = target.getX() + hoverSide * 70f;
             hoverY = target.getFeetY() + BAT_HOVER_HEIGHT;
             float distance = target.getX() - x;
             facingLeft = distance < 0f;
@@ -594,8 +1272,8 @@ public final class Monster {
         hoverY += MathUtils.sin(bobTime * 4f) * 14f;
         float dx = hoverX - x;
         float dy = hoverY - y;
-        x += MathUtils.clamp(dx, -def.speed * delta, def.speed * delta);
-        y += MathUtils.clamp(dy, -def.speed * delta, def.speed * delta);
+        x += MathUtils.clamp(dx, -speed() * delta, speed() * delta);
+        y += MathUtils.clamp(dy, -speed() * delta, speed() * delta);
         setAnimation(def.idle);
         advanceAnimation(delta);
     }
@@ -604,9 +1282,12 @@ public final class Monster {
 
     private void startAttack(Attack chosen) {
         attack = chosen;
+        if (isBoss()) {
+            Sfx.BOSS_ATTACK.play();
+        }
         setAnimation(chosen.anim);
         attackHit = false;
-        attackCooldown = def.attackCooldown * MathUtils.random(0.85f, 1.25f);
+        attackCooldown = def.attackCooldown * MathUtils.random(0.85f, 1.25f) * (enraged ? ENRAGED_COOLDOWN : 1f);
         nextAttack = MathUtils.random(def.attacks.length - 1);
         hoverSide = -hoverSide;
     }
@@ -623,8 +1304,19 @@ public final class Monster {
         float hitTime = attack.hitFrame * attack.anim.frameTime;
         if (!attackHit && previous < hitTime && animationTime >= hitTime) {
             attackHit = true;
+            Player perfect = null;
+            boolean byDodge = false;
             for (Player player : players) {
-                if (canHit(player)) {
+                if (player.isPerfectDodge() && (canHit(player, player.getX()) || canHit(player, player.getDashStartX()))) {
+                    perfect = player;
+                    byDodge = true;
+                } else if (canHit(player, player.getX())) {
+                    if (player.isPerfectBlock()) {
+                        player.playBlockSound();
+                        perfect = player;
+                        byDodge = false;
+                        continue;
+                    }
                     boolean wasBlocking = player.isBlocking();
                     float direction = player.getX() < x ? -1f : 1f;
                     player.takeDamage(attack.damage, attack.type, direction);
@@ -633,6 +1325,15 @@ public final class Monster {
                     }
                 }
             }
+            if (perfect != null) {
+                defender = perfect;
+                dodged = byDodge;
+                exposedTime = EXPOSED_TIME;
+                blockTimeLeft = 0f;
+                stun(byDodge ? DODGE_STUN : (isBoss() ? BOSS_PARRY_STUN : PARRY_STUN));
+                setAnimation(def.hurt);
+                return;
+            }
         }
         if (animationTime >= attack.anim.duration()) {
             attack = null;
@@ -640,11 +1341,11 @@ public final class Monster {
         }
     }
 
-    private boolean canHit(Player player) {
+    private boolean canHit(Player player, float playerX) {
         if (player.getHealth() <= 0) {
             return false;
         }
-        float distance = player.getX() - x;
+        float distance = playerX - x;
         if (def.flying) {
             return Math.abs(distance) <= attack.range
                     && Math.abs(player.getFeetY() + 22f - y) <= 55f;
@@ -653,7 +1354,7 @@ public final class Monster {
             return false;
         }
         boolean inFront = attack.bothSides || (facingLeft ? distance <= 15f : distance >= -15f);
-        return inFront && Math.abs(distance) <= attack.range;
+        return inFront && Math.abs(distance) <= attack.range * reachScale();
     }
 
     private Player findTarget(Player[] players) {
@@ -725,8 +1426,11 @@ public final class Monster {
      * @return de schade die echt is gedaan (0 = geblokt of al dood)
      */
     public int takeDamage(int damage, float direction, boolean guardBreak) {
-        if (damage <= 0 || health <= 0) {
+        if (damage <= 0 || health <= 0 || sealed) {
             return 0;
+        }
+        if (exposedTime > 0f) {
+            damage *= 2;
         }
         if (stationed) {
             provokedTime = PROVOKED_TIME;
@@ -744,6 +1448,12 @@ public final class Monster {
 
         health = Math.max(0, health - damage);
         hurtFlash = 0.12f;
+        Sfx sound = health > 0 ? (isBoss() ? Sfx.BOSS_HIT : Sfx.ENEMY_HIT)
+                : (isBoss() ? Sfx.BOSS_DEATH : Sfx.ENEMY_DEATH);
+        sound.play();
+        if (health > 0 && special != Special.NONE) {
+            return damage;      // een speciale aanval laat zich niet onderbreken of wegduwen
+        }
         if (health == 0) {
             attack = null;
             blockTimeLeft = 0f;
@@ -767,6 +1477,9 @@ public final class Monster {
         } else {
             applyKnockback(direction, 120f * def.weight, 0.12f);
         }
+        if (isBoss()) {
+            applyKnockback(direction, Math.max(BOSS_KNOCKBACK, 300f * def.weight), 0.22f);
+        }
         return damage;
     }
 
@@ -780,7 +1493,7 @@ public final class Monster {
 
     /** Een pijl of aanval komt eraan van threatX: een skeleton met schild kan dan blokken. */
     public void considerBlock(float threatX) {
-        if (!def.canBlock || health <= 0 || attack != null || blockTimeLeft > 0f
+        if (!def.canBlock || health <= 0 || special != Special.NONE || attack != null || blockTimeLeft > 0f
                 || blockCooldown > 0f || stunTimeLeft > 0f || animation == def.hurt) {
             return;
         }
@@ -801,7 +1514,7 @@ public final class Monster {
     }
 
     public void stun(float duration) {
-        if (health <= 0 || duration <= 0f) {
+        if (health <= 0 || duration <= 0f || special != Special.NONE) {
             return;
         }
         attack = null;
@@ -811,6 +1524,9 @@ public final class Monster {
 
     /** Twee vijanden niet precies op elkaar laten staan. */
     public void separateFrom(Monster other) {
+        if (special == Special.CHARGE || other.special == Special.CHARGE) {
+            return;     // een stormloop gaat dwars door de eigen troepen heen
+        }
         if (def.flying != other.def.flying || health <= 0 || other.health <= 0) {
             return;
         }
@@ -852,20 +1568,21 @@ public final class Monster {
         if (health <= 0 && corpseTime > CORPSE_TIME - 0.5f) {
             alpha = Math.max(0f, (CORPSE_TIME - corpseTime) / 0.5f);
         }
-        boolean tinted = alpha < 1f || hurtFlash > 0f;
+        boolean angry = enraged && health > 0;
+        boolean tinted = alpha < 1f || hurtFlash > 0f || angry;
         if (tinted) {
-            float gb = hurtFlash > 0f ? 0.45f : 1f;
+            float gb = hurtFlash > 0f ? 0.45f : (angry ? 0.6f : 1f);
             GameApp.getSpriteBatch().setColor(1f, gb, gb, alpha);
         }
         GameApp.drawSpritesheetFrameCentered(animation.key, 0, frame, x, getSpriteY(),
-                def.size, def.size, 0f, facingLeft, false);
+                size(), size(), 0f, facingLeft, false);
         if (tinted) {
             GameApp.getSpriteBatch().setColor(1f, 1f, 1f, 1f);
         }
         if (isStunned()) {
             int starsFrame = (int) ((stunDuration - stunTimeLeft) / 0.07f) % 8;
             GameApp.drawSpritesheetFrameCentered("stunStars", 0, starsFrame,
-                    x, getSpriteY() + 45f, 200f, 200f, 0f, false, false);
+                    x, getSpriteY() + 45f * (size() / def.size), 200f, 200f, 0f, false, false);
         }
     }
 
@@ -889,16 +1606,29 @@ public final class Monster {
     }
 
     public float getSpriteY() {
-        return def.flying ? y - 18f : groundY + def.size * 0.07f;
+        return def.flying ? y - 18f : groundY + size() * (def.footRow - 50f) / 100f;
     }
 
     /** Waar de levensbalk komt. */
     public float getTopY() {
-        return def.flying ? y + 45f : groundY + def.size * 0.42f;
+        return def.flying ? y + 45f : groundY + size() * 0.3f;
     }
 
     public float getHitHalfWidth() {
-        return def.hitHalfWidth;
+        return def.hitHalfWidth * (isBoss() ? BOSS_WIDTH : 1f);
+    }
+
+    /** Hoeveel breder dan normaal: zoveel eerder raakt een zwaard hem. */
+    public float getExtraWidth() {
+        return getHitHalfWidth() - def.hitHalfWidth;
+    }
+
+    private float size() {
+        return def.size * (isBoss() ? BOSS_SIZE : 1f);
+    }
+
+    private float reachScale() {
+        return isBoss() ? BOSS_REACH : 1f;
     }
 
     public int getHealth() {

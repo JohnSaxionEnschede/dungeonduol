@@ -5,6 +5,7 @@ import com.badlogic.gdx.Input;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.math.MathUtils;
+import nl.saxion.game.yourgamename.Sfx;
 import nl.saxion.game.yourgamename.Deathscreen;
 import nl.saxion.game.yourgamename.Monster;
 import nl.saxion.game.yourgamename.PauseMenu;
@@ -39,10 +40,13 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
     private static final float BACKGROUND_BOTTOM = TILE;
     static final int PIT_HEIGHT = 1;                            // kuilen: 1 tegel hoog, met gevaren
     private static final int SPIKE_DAMAGE = 15;
+    private static final float RESULTS_AFTER = 1.5f;       // na het poortje
 
     // ---------------- waves en spelers ----------------
-    private static final float SPAWN_INTERVAL = 1.7f;
-    private static final float FIRST_SPAWN_DELAY = 1.0f;
+    private static final float SPAWN_INTERVAL = 0.9f;
+    private static final float FIRST_SPAWN_DELAY = 0.6f;
+    private static final int EXTRA_ALIVE = 1;          // meer druk: een vijand extra tegelijk
+    private static final int CHEST_COINS = 8;
     private static final int REVIVE_HEALTH = 50;
     private static final int WAVE_CLEAR_HEAL = 20;
     private static final float SHIELD_BASH_STUN_TIME = 1.0f;
@@ -52,6 +56,17 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
     private static final float HEALTH_BAR_WIDTH = 300f;
     private static final float HEALTH_BAR_HEIGHT = 24f;
     private static final float HEALTH_BAR_MARGIN = 35f;
+    private static final Color OUTLINE = new Color(0.04f, 0.03f, 0.04f, 1f);
+    private static final Color STONE = new Color(0.34f, 0.31f, 0.33f, 1f);
+    private static final Color STONE_LIGHT = new Color(0.55f, 0.51f, 0.50f, 1f);
+    private static final Color STONE_DARK = new Color(0.20f, 0.18f, 0.20f, 1f);
+    private static final Color IRON = new Color(0.27f, 0.25f, 0.29f, 1f);
+    private static final Color BRONZE = new Color(0.80f, 0.60f, 0.28f, 1f);
+    private static final Color RECESS = new Color(0.11f, 0.07f, 0.08f, 1f);
+    private static final Color KNIGHT_HEALTH = new Color(0.20f, 0.58f, 0.27f, 1f);
+    private static final Color ARCHER_HEALTH = new Color(0.17f, 0.45f, 0.70f, 1f);
+    private static final Color BOSS_HEALTH = new Color(0.66f, 0.13f, 0.16f, 1f);
+    private final Color barShade = new Color();
 
     // ---------------- kleine hulpklassen ----------------
 
@@ -79,7 +94,7 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         Wave(float triggerX, float centerX, int maxAlive, float rightSpawnX, Spawn... spawns) {
             this.triggerX = triggerX;
             this.centerX = centerX;
-            this.maxAlive = maxAlive;
+            this.maxAlive = maxAlive + EXTRA_ALIVE;
             this.rightSpawnX = rightSpawnX;
             this.spawns = spawns;
         }
@@ -123,6 +138,7 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         float y;
         float drawX;               // x na het zoeken van vlakke grond
         boolean hidden;            // nergens een vlakke plek
+        boolean opened;            // alleen voor kisten
 
         Decor(String texture, float x, float scale, boolean background, float stackOffset) {
             this.texture = texture;
@@ -251,6 +267,16 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
     private Wave activeWave;
     private int wavesCleared;
 
+    private final Rewards rewards = new Rewards();
+    private final boolean[] down = new boolean[2];
+    private int barrageOwner;
+    private static final float FIRE_DRAW_WIDTH = 84f;
+    /** De arena van een bewaker is zo ver breder dan zijn eigen gebied (aan elke kant). */
+    private static final float ARENA_MARGIN = 100f;
+    private Monster arenaBoss;          // niet null: de arena is dicht
+    private float arenaLeft;
+    private float arenaRight;
+
     private float cameraX;
     private float levelTime;
     private float gateOpenTime;
@@ -345,6 +371,7 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
             int[] bounds = theme.bounds(item.texture);
             float spot = flatSpot(item.x, bounds[0] * item.scale, bounds[1] * item.scale);
             item.hidden = Float.isNaN(spot);
+            item.opened = false;
             if (!item.hidden) {
                 item.drawX = spot;
                 item.y = groundAt(spot + bounds[0] * item.scale) + item.stackOffset - bounds[2] * item.scale;
@@ -428,9 +455,19 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         activeWave = null;
         wavesCleared = 0;
         for (Beast beast : data.beasts) {
-            monsters.add(Monster.stationed(beast.kind, groundAt((beast.left + beast.right) / 2f),
-                    beast.left, beast.right));
+            Monster boss = Monster.stationed(beast.kind, groundAt((beast.left + beast.right) / 2f),
+                    beast.left, beast.right);
+            boss.seal();
+            monsters.add(boss);
         }
+
+        if (data.number == 1) {
+            Rewards.newRun();
+        }
+        rewards.reset();
+        arenaBoss = null;
+        down[0] = false;
+        down[1] = false;
 
         levelTime = 0f;
         gateOpenTime = -1f;
@@ -446,6 +483,10 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         PlayerAssets.load();
         Monster.loadAssets();
         theme.load();
+        Rewards.loadAssets();
+        GameApp.addSpriteSheet("firePillar", "sprites/fire/fire_pillar.png", 28, 68);
+        GameApp.addSpriteSheet("fireWarning", "sprites/fire/fire_warning.png", 28, 16);
+        GameApp.addSpriteSheet("fireEmbers", "sprites/fire/fire_embers.png", 28, 16);
         GameApp.addTexture("lvlBackground", data.background, Texture.TextureFilter.Linear);
         placeDecor();
         GameApp.addFont("lvlSmall", "fonts/basic.ttf", 18, true);
@@ -460,6 +501,10 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         PlayerAssets.dispose();
         Monster.disposeAssets();
         theme.dispose();
+        Rewards.disposeAssets();
+        GameApp.disposeSpritesheet("firePillar");
+        GameApp.disposeSpritesheet("fireWarning");
+        GameApp.disposeSpritesheet("fireEmbers");
         GameApp.disposeTexture("lvlBackground");
         GameApp.disposeFont("lvlSmall");
         GameApp.disposeFont("lvlMid");
@@ -486,7 +531,13 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         }
 
         pauseMenu.update(delta);
-        if (!pauseMenu.isPaused() && pauseMenu.getOverlayAlpha() <= 0.01f) {
+        if (showingResults()) {
+            completeTime += delta;
+            if (completeTime > RESULTS_AFTER + 1.2f && GameApp.isKeyJustPressed(Input.Keys.ENTER)) {
+                GameApp.switchScreen(data.nextScreen);
+                return;
+            }
+        } else if (!pauseMenu.isPaused() && pauseMenu.getOverlayAlpha() <= 0.01f) {
             if (updateGame(delta)) {
                 return;
             }
@@ -496,6 +547,11 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         drawEntities();
         drawForeground();
         drawHud();
+
+        if (showingResults()) {
+            rewards.drawResults(cameraX, getWorldWidth(), getWorldHeight(), "LEVEL " + data.number + " COMPLETE",
+                    levelTime, completeTime - RESULTS_AFTER);
+        }
 
         if (pauseMenu.getOverlayAlpha() > 0.01f) {
             PauseMenu.Action action = pauseMenu.render(delta, cameraX, getWorldHeight() / 2f,
@@ -536,12 +592,20 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         float viewRight = cameraX + getWorldWidth() / 2f;
         float maxPlayerX = isGateOpen() ? levelWidth : gateX - 90f;
         for (Player player : players) {
+            if (player.getHealth() <= 0) {
+                continue;   // een dode speler blijft liggen en schuift niet met het beeld mee
+            }
             player.clampX(viewLeft + VIEW_MARGIN, Math.min(viewRight - VIEW_MARGIN, maxPlayerX));
+            if (arenaBoss != null) {
+                player.clampX(arenaLeft + 30f, arenaRight - 30f);
+            }
         }
+        int[] healthBefore = {player1.getHealth(), player2.getHealth()};
         updateSpikes();
 
         updateWaves(delta);
         updateMonsters(delta, viewLeft, viewRight);
+        trackDamageTaken(healthBefore);
         handlePlayerAttacks();
         if (player1.consumeBarrageRequest()) {
             startBarrage(player1);
@@ -550,9 +614,36 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
             startBarrage(player2);
         }
         updateBarrage(delta);
+        updateEnrage();
+        updateArena();
+        for (Monster monster : monsters) {
+            if (monster.consumeCrash()) {
+                addFloatingText("STUNNED!", "yellow-300", monster.getX(), monster.getTopY() + 20f);
+            }
+        }
+        updateChests();
+        for (Monster monster : monsters) {
+            Player defender = monster.consumeDefender();
+            if (defender != null) {
+                rewards.stats[defender == player1 ? 0 : 1].perfects++;
+                Sfx.PERFECT.play();
+                addFloatingText(monster.wasDodged() ? "PERFECT DODGE!" : "PERFECT BLOCK!", "yellow-300",
+                        defender.getX(), defender.getFeetY() + 100f);
+            }
+            int loot = monster.consumeLoot();
+            if (loot > 0) {
+                rewards.burst(monster.getX(), monster.getBodyY() + 10f, loot);
+            }
+        }
+        rewards.update(delta, players, terrain);
         updateFloatingTexts(delta);
         updateSparkles(delta, viewLeft);
 
+        // de poort gaat pas open als alle waves en alle bewakers verslagen zijn
+        if (gateOpenTime < 0f && wavesCleared == waves.length && !guardianAlive()) {
+            gateOpenTime = 0f;
+            Sfx.GATE.play();
+        }
         if (gateOpenTime >= 0f) {
             gateOpenTime += delta;
         }
@@ -566,9 +657,9 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         }
         if (completeTime >= 0f) {
             completeTime += delta;
-            if (completeTime >= 3f) {
-                GameApp.switchScreen(data.nextScreen);
-                return true;
+            if (completeTime >= RESULTS_AFTER) {
+                rewards.finish(players);
+                bannerTime = 0f;
             }
         }
 
@@ -579,6 +670,169 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
             return true;
         }
         return false;
+    }
+
+    private boolean showingResults() {
+        return completeTime >= RESULTS_AFTER;
+    }
+
+    private void trackDamageTaken(int[] healthBefore) {
+        for (int i = 0; i < players.length; i++) {
+            rewards.stats[i].damageTaken += Math.max(0, healthBefore[i] - players[i].getHealth());
+            boolean isDown = players[i].getHealth() <= 0;
+            if (isDown && !down[i]) {
+                rewards.stats[i].downs++;
+            }
+            down[i] = isDown;
+        }
+    }
+
+    /** Bewakers onder de helft worden woedend en roepen hulp. */
+    private void updateEnrage() {
+        for (Monster boss : new ArrayList<>(monsters)) {
+            if (!boss.consumeEnrage()) {
+                continue;
+            }
+            Monster.Kind[] help = switch (boss.getKind()) {
+                case WEREWOLF -> new Monster.Kind[]{Monster.Kind.BAT, Monster.Kind.BAT};
+                case WEREBEAR -> new Monster.Kind[]{Monster.Kind.SLIME, Monster.Kind.BAT};
+                case ELITE_ORC -> new Monster.Kind[]{Monster.Kind.ARMORED_ORC, Monster.Kind.ORC};
+                case DEMON -> new Monster.Kind[]{Monster.Kind.BLOOD_MONSTER, Monster.Kind.BLOOD_MONSTER};
+                default -> new Monster.Kind[]{Monster.Kind.ORC, Monster.Kind.ORC};
+            };
+            for (int i = 0; i < help.length; i++) {
+                float x = MathUtils.clamp(boss.getX() + (i == 0 ? -170f : 170f),
+                        boss.getAreaLeft(), boss.getAreaRight());
+                monsters.add(Monster.minion(help[i], x, boss.getGroundY(), boss.getAreaLeft(), boss.getAreaRight()));
+            }
+            showBanner(boss.getName().toUpperCase() + " IS ENRAGED", "It calls for help!");
+        }
+    }
+
+    /** Schokgolven over de grond (binnen shape rendering). */
+    private void drawGroundEffects() {
+        for (Monster monster : monsters) {
+            for (Monster.Shockwave wave : monster.getShockwaves()) {
+                float y = monster.getGroundY();
+                GameApp.drawRect(wave.getX() - 16f, y, 32f, 14f, "amber-400");
+                GameApp.drawRect(wave.getX() - 9f, y + 14f, 18f, 14f, "amber-300");
+                GameApp.drawRect(wave.getX() - 4f, y + 28f, 8f, 10f, "amber-200");
+            }
+        }
+    }
+
+    /**
+     * Zodra een speler bij een bewaker binnenkomt gaat de arena dicht tot de bewaker dood is.
+     * De andere speler komt mee naar binnen, zodat niemand van buitenaf kan schieten.
+     */
+    private void updateArena() {
+        if (arenaBoss != null) {
+            if (!arenaBoss.isAlive()) {
+                arenaBoss = null;
+                showBanner("GUARDIAN DEFEATED", "The way is open");
+            }
+            return;
+        }
+        for (Monster boss : monsters) {
+            if (!boss.isBoss() || !boss.isAlive()) {
+                continue;
+            }
+            float left = boss.getAreaLeft() - ARENA_MARGIN;
+            float right = boss.getAreaRight() + ARENA_MARGIN;
+            for (Player player : players) {
+                if (player.getHealth() > 0 && player.getX() > left + 60f && player.getX() < right - 60f) {
+                    lockArena(boss, player, left, right);
+                    return;
+                }
+            }
+        }
+    }
+
+    private void lockArena(Monster boss, Player first, float left, float right) {
+        arenaBoss = boss;
+        arenaLeft = left;
+        arenaRight = right;
+        boss.unseal();
+        Sfx.ARENA_SEAL.play();
+        boss.roar();
+        for (Player player : players) {
+            if (player.getX() < left + 30f || player.getX() > right - 30f) {
+                float x = MathUtils.clamp(first.getX(), left + 60f, right - 60f);
+                player.placeAt(x, groundAt(x));
+            }
+        }
+        showBanner(boss.getName().toUpperCase(), "The arena is sealed!");
+    }
+
+    /** Waarschuwing en vuurzuilen van de demon (binnen een sprite batch). */
+    private void drawFlames() {
+        for (Monster monster : monsters) {
+            float ground = monster.getGroundY();
+            for (Monster.Flame flame : monster.getFlames()) {
+                float x = flame.getX() - FIRE_DRAW_WIDTH / 2f;
+                float age = flame.getAge();
+                if (age < Monster.Flame.EMBERS) {
+                    int frame = Math.min(7, (int) (age / Monster.Flame.EMBERS * 8f));
+                    GameApp.drawSpritesheetFrame("fireEmbers", 0, frame, x, ground, FIRE_DRAW_WIDTH, 48f);
+                    continue;
+                }
+                if (age < Monster.Flame.WARNING) {
+                    int frame = (int) (age / 0.11f) % 6;
+                    GameApp.drawSpritesheetFrame("fireWarning", 0, frame, x, ground, FIRE_DRAW_WIDTH, 48f);
+                    continue;
+                }
+                // 0-2 omhoog schieten, 3-8 branden, 9-11 doven
+                float burning = age - Monster.Flame.WARNING;
+                float left = Monster.Flame.BURNING - burning;
+                int frame;
+                if (burning < Monster.Flame.RISE) {
+                    frame = Math.min(2, (int) (burning / Monster.Flame.RISE * 3f));
+                } else if (left < 0.3f) {
+                    frame = 9 + Math.min(2, (int) ((0.3f - Math.max(0f, left)) / 0.1f));
+                } else {
+                    frame = 3 + (int) (burning / 0.09f) % 6;
+                }
+                GameApp.drawSpritesheetFrame("fireWarning", 0, (int) (burning / 0.11f) % 6,
+                        x - 12f, ground, FIRE_DRAW_WIDTH + 24f, 40f);   // vuur dat over de grond spat
+                GameApp.drawSpritesheetFrame("firePillar", 0, frame, x, ground,
+                        FIRE_DRAW_WIDTH, Monster.Flame.HEIGHT + 4f);
+            }
+        }
+    }
+
+    /** Tralies aan beide kanten van een dichte arena (binnen shape rendering). */
+    private void drawArenaWalls() {
+        if (arenaBoss == null) {
+            return;
+        }
+        float bottom = arenaBoss.getGroundY();
+        for (float wall : new float[]{arenaLeft, arenaRight}) {
+            for (int bar = -1; bar <= 1; bar++) {
+                GameApp.drawRect(wall + bar * 14f - 3f, bottom, 6f, getWorldHeight() - bottom, "slate-800");
+                GameApp.drawRect(wall + bar * 14f - 1f, bottom, 2f, getWorldHeight() - bottom, "slate-500");
+            }
+            for (float y = bottom + 40f; y < getWorldHeight(); y += 110f) {
+                GameApp.drawRect(wall - 20f, y, 40f, 8f, "slate-700");
+            }
+        }
+    }
+
+    /** Loop tegen een kist aan om hem te openen. */
+    private void updateChests() {
+        for (Decor item : decor) {
+            if (item.hidden || item.opened || !item.texture.contains("chest")) {
+                continue;
+            }
+            float center = item.drawX + GameApp.getTextureWidth(item.texture) * item.scale / 2f;
+            for (Player player : players) {
+                if (player.getHealth() > 0 && Math.abs(player.getX() - center) < 45f
+                        && Math.abs(player.getFeetY() - groundAt(center)) < 20f) {
+                    item.opened = true;
+                    rewards.burst(center, groundAt(center) + 40f, CHEST_COINS);
+                    break;
+                }
+            }
+        }
     }
 
     /** In een kuil gevallen: au, en terug naar de laatste veilige plek. */
@@ -598,6 +852,15 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
                 addFloatingText("-" + SPIKE_DAMAGE, "red-400", lastSafeX[i], groundAt(lastSafeX[i]) + 90f);
             }
         }
+    }
+
+    private boolean guardianAlive() {
+        for (Monster monster : monsters) {
+            if (monster.isBoss() && monster.isAlive()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean isGateOpen() {
@@ -622,8 +885,11 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         }
 
         float targetX = activeWave != null ? activeWave.centerX : followX;
+        if (arenaBoss != null) {
+            targetX = (arenaLeft + arenaRight) / 2f;
+        }
         targetX = MathUtils.clamp(targetX, half, levelWidth - half);
-        float speed = activeWave != null ? 5f : 9f;
+        float speed = activeWave != null || arenaBoss != null ? 5f : 9f;
         cameraX += (targetX - cameraX) * Math.min(1f, delta * speed);
         getWorldCamera().position.set(cameraX, getWorldHeight() / 2f, 0f);
         getWorldCamera().update();
@@ -635,7 +901,7 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         activeWave = wave;
         wave.spawnTimer = FIRST_SPAWN_DELAY;
         showBanner("WAVE " + (wavesCleared + 1) + " / " + waves.length,
-                wavesCleared == waves.length - 1 ? "Defeat the gate guards!" : "Defeat all enemies");
+                wave.rightSpawnX > 0f ? "Defeat the gate guards!" : "Defeat all enemies");
     }
 
     private void updateWaves(float delta) {
@@ -655,12 +921,6 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
             wavesCleared++;
             activeWave = null;
             rewardWaveClear();
-            if (wavesCleared == waves.length) {
-                gateOpenTime = 0f;
-                showBanner("THE GATE IS OPEN", "Walk through the gate to finish the level");
-            } else {
-                showBanner("WAVE CLEARED", "Keep going right");
-            }
         }
     }
 
@@ -728,10 +988,12 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
                 }
                 if (player.getHealth() > 0
                         && Math.abs(monster.getBodyY() - (player.getFeetY() + 16f)) <= 75f) {
-                    int damage = player.tryMeleeHit(monster, monster.getX());
+                    float toPlayer = Math.signum(player.getX() - monster.getX());
+                    int damage = player.tryMeleeHit(monster, monster.getX() + toPlayer * Math.min(monster.getExtraWidth(),
+                            Math.abs(player.getX() - monster.getX())));
                     if (damage > 0) {
                         boolean bash = player.isShieldBashing();
-                        hitMonster(monster, damage, monster.getX() < player.getX() ? -1f : 1f,
+                        hitMonster(player, monster, damage, monster.getX() < player.getX() ? -1f : 1f,
                                 bash || damage >= 25, bash ? SHIELD_BASH_STUN_TIME : 0f);
                     }
                 }
@@ -744,8 +1006,8 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
                     }
                     if (!arrow.hasHit(monster)
                             && Math.abs(dx) <= monster.getHitHalfWidth()
-                            && Math.abs(arrow.getY() - monster.getBodyY()) <= 40f) {
-                        hitMonster(monster, arrow.isPiercing() ? 25 : 15,
+                            && Math.abs(arrow.getY() - monster.getBodyY()) <= (monster.isFlying() ? 62f : (monster.isBoss() ? 80f : 40f))) {
+                        hitMonster(player, monster, arrow.isPiercing() ? 25 : 15,
                                 Math.signum(arrow.getVelocityX()), false, 0f);
                         if (arrow.registerHit(monster)) {
                             player.consumeArrow(arrow);
@@ -757,9 +1019,16 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         }
     }
 
-    private void hitMonster(Monster monster, int damage, float direction, boolean guardBreak, float stunTime) {
+    private void hitMonster(Player attacker, Monster monster, int damage, float direction, boolean guardBreak,
+                            float stunTime) {
+        int health = monster.getHealth();
         int dealt = monster.takeDamage(damage, direction, guardBreak);
         if (dealt > 0) {
+            Rewards.Stats stats = rewards.stats[attacker == player1 ? 0 : 1];
+            stats.damageDealt += Math.min(dealt, health);
+            if (!monster.isAlive()) {
+                stats.kills++;
+            }
             addFloatingText(String.valueOf(dealt), "amber-200", monster.getX(), monster.getTopY());
             if (stunTime > 0f) {
                 monster.stun(stunTime);
@@ -781,6 +1050,7 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         if (target == null) {
             return;
         }
+        barrageOwner = caster == player1 ? 0 : 1;
         barrageX = target.getX();
         barrageY = target.isFlying() ? target.getSpriteY() : target.getSpriteY() + 10f;
         barrageTime = 0f;
@@ -797,7 +1067,7 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
             for (Monster monster : new ArrayList<>(monsters)) {
                 if (monster.isAlive() && Math.abs(monster.getX() - barrageX) <= BARRAGE_RADIUS
                         && Math.abs(monster.getBodyY() - barrageY) <= 120f) {
-                    hitMonster(monster, BARRAGE_DAMAGE, 0f, false, 0f);
+                    hitMonster(players[barrageOwner], monster, BARRAGE_DAMAGE, 0f, false, 0f);
                 }
             }
         }
@@ -906,7 +1176,11 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         }
         for (Decor item : decor) {
             if (!item.background) {
+                if (item.opened) {
+                    GameApp.getSpriteBatch().setColor(0.45f, 0.45f, 0.45f, 1f);
+                }
                 drawDecor(item, viewLeft, viewRight);
+                GameApp.getSpriteBatch().setColor(Color.WHITE);
             }
         }
         GameApp.endSpriteRendering();
@@ -949,6 +1223,8 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
 
         GameApp.enableTransparency();
         GameApp.startShapeRenderingFilled();
+        drawArenaWalls();
+        drawGroundEffects();
         for (Sparkle sparkle : sparkles) {
             float fade = Math.min(1f, Math.min(sparkle.time / 0.5f, (sparkle.life - sparkle.time) / 0.8f));
             float twinkle = 0.6f + 0.4f * MathUtils.sin(sparkle.time * 8f + sparkle.x);
@@ -982,6 +1258,17 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
             GameApp.drawSpritesheetFrameCentered("archerBarrage", 0, frame, barrageX, barrageY,
                     Player.SPRITE_SIZE, Player.SPRITE_SIZE, 0f, false, false);
         }
+        for (Monster monster : monsters) {
+            String warning = monster.getSpecialWarning();
+            if (warning != null) {
+                GameApp.drawTextCentered("lvlMid", warning, monster.getX(), monster.getTopY() + 40f, "yellow-300");
+            }
+            if (monster.isAboutToStrike()) {
+                GameApp.drawTextCentered("lvlMid", "!", monster.getX(), monster.getTopY() + 30f, "yellow-300");
+            }
+        }
+        drawFlames();
+        rewards.drawCoins(levelTime);
         drawPlayer(player1);
         drawPlayer(player2);
         for (FloatingText text : floatingTexts) {
@@ -1031,19 +1318,22 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
 
         GameApp.enableTransparency();
         GameApp.startShapeRenderingFilled();
-        drawBar(p1BarX, barY, HEALTH_BAR_WIDTH, HEALTH_BAR_HEIGHT,
-                (float) player1.getHealth() / player1.getMaxHealth(), "green-500");
-        drawBar(p2BarX, barY, HEALTH_BAR_WIDTH, HEALTH_BAR_HEIGHT,
-                (float) player2.getHealth() / player2.getMaxHealth(), "sky-500");
+        drawDungeonBar(p1BarX, barY, HEALTH_BAR_WIDTH, HEALTH_BAR_HEIGHT,
+                (float) player1.getHealth() / player1.getMaxHealth(), KNIGHT_HEALTH);
+        drawDungeonBar(p2BarX, barY, HEALTH_BAR_WIDTH, HEALTH_BAR_HEIGHT,
+                (float) player2.getHealth() / player2.getMaxHealth(), ARCHER_HEALTH);
+        // block van de ridder: geel = klaar of bezig, grijs = aan het opladen
+        drawBar(p1BarX, barY - 40f, 150f, 8f, player1.getBlockMeter(),
+                player1.isBlockReady() ? "amber-400" : "slate-400");
         for (Monster monster : monsters) {
-            if (monster.isAlive() && monster.isEngaged() && !monster.isStationed()) {
+            if (monster.isAlive() && monster.isEngaged() && !monster.isBoss()) {
                 drawBar(monster.getX() - 35f, monster.getTopY(), 70f, 8f,
                         (float) monster.getHealth() / monster.getMaxHealth(), "red-500");
             }
         }
         if (boss != null) {
-            drawBar(cameraX - 250f, top - 150f, 500f, 18f,
-                    (float) boss.getHealth() / boss.getMaxHealth(), "purple-500");
+            drawDungeonBar(cameraX - 250f, top - 150f, 500f, 18f,
+                    (float) boss.getHealth() / boss.getMaxHealth(), BOSS_HEALTH);
         }
         GameApp.drawRect(progressX, progressY, 400f, 4f, "slate-600");
         float gateMarker = progressX + 400f * gateX / levelWidth;
@@ -1056,7 +1346,7 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         GameApp.drawCircle(progressX + 400f * player2.getX() / levelWidth, progressY + 2f, 6f, "sky-400");
         float fade = Math.max(0f, 1f - levelTime / 0.8f);
         if (completeTime >= 0f) {
-            fade = Math.max(fade, Math.min(1f, (completeTime - 1.2f) / 1.5f));
+            fade = 0f;
         }
         if (fade > 0f) {
             overlayColor.set(0f, 0f, 0f, fade);
@@ -1066,10 +1356,15 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
 
         GameApp.startSpriteRendering();
         GameApp.drawText("lvlSmall", "KNIGHT  " + player1.getHealth() + " / " + player1.getMaxHealth()
-                + (player1.getHealth() <= 0 ? "   (revives after the wave)" : ""), p1BarX, barY - 8f, "white");
+                + (player1.getHealth() <= 0 ? "   (revives after the wave)" : ""), p1BarX, barY - 14f, "white");
         GameApp.drawText("lvlSmall", "ARCHER  " + player2.getHealth() + " / " + player2.getMaxHealth()
-                + (player2.getHealth() <= 0 ? "   (revives after the wave)" : ""), p2BarX, barY - 8f, "white");
+                + (player2.getHealth() <= 0 ? "   (revives after the wave)" : ""), p2BarX, barY - 14f, "white");
         GameApp.drawTextCentered("lvlSmall", objectiveText(), cameraX, top - 40f, "amber-200");
+        GameApp.drawText("lvlSmall", "BLOCK", p1BarX + 160f, barY - 41f, "slate-300");
+        GameApp.drawSpritesheetFrame("coin", 0, 0, p1BarX, barY - 72f, 24f, 24f);
+        GameApp.drawText("lvlSmall", "x " + rewards.stats[0].coins, p1BarX + 32f, barY - 68f, "amber-200");
+        GameApp.drawSpritesheetFrame("coin", 0, 0, p2BarX, barY - 58f, 24f, 24f);
+        GameApp.drawText("lvlSmall", "x " + rewards.stats[1].coins, p2BarX + 32f, barY - 54f, "amber-200");
         GameApp.drawTextCentered("lvlSmall", "GATE", gateMarker, progressY + 22f, "white");
         if (boss != null) {
             GameApp.drawTextCentered("lvlSmall", boss.getName().toUpperCase(), cameraX, top - 118f, "purple-200");
@@ -1083,6 +1378,8 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
             GameApp.drawText("lvlSmall",
                     "P2 ARCHER: ARROWS move/jump  NUM1 shoot  NUM2 heavy  NUM3/NUM6 abilities  NUM-ENTER dash  NUM-. heal",
                     left + 20f, 26f, textColor);
+            GameApp.drawText("lvlSmall", "Block or dash right when an enemy shows ! - it gets stunned and takes double damage.",
+                    left + 20f, 78f, textColor);
         }
         if (bannerTime > 0f) {
             float alpha = Math.min(1f, Math.min(bannerTime / 0.5f, (2.8f - bannerTime) / 0.3f));
@@ -1102,9 +1399,39 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         GameApp.drawRect(x + 2f, y + 2f, Math.max(0f, (width - 4f) * fraction), height - 4f, color);
     }
 
+    /** Levensbalk in kerkerstijl: stenen rand, ijzeren eindstukken met klinknagels, streepjes per 10%. */
+    private void drawDungeonBar(float x, float y, float width, float height, float fraction, Color fill) {
+        // stenen rand
+        GameApp.drawRect(x - 6f, y - 6f, width + 12f, height + 12f, OUTLINE);
+        GameApp.drawRect(x - 4f, y - 4f, width + 8f, height + 8f, STONE);
+        GameApp.drawRect(x - 4f, y + height + 2f, width + 8f, 2f, STONE_LIGHT);
+        GameApp.drawRect(x - 4f, y - 4f, width + 8f, 2f, STONE_DARK);
+        GameApp.drawRect(x, y, width, height, RECESS);
+
+        // vulling met een lichte bovenkant en een schaduw onderin
+        float filled = width * MathUtils.clamp(fraction, 0f, 1f);
+        float edge = Math.round(height / 5f);
+        GameApp.drawRect(x, y, filled, height, fill);
+        GameApp.drawRect(x, y + height - edge * 2f, filled, edge, barShade.set(fill).lerp(Color.WHITE, 0.35f));
+        GameApp.drawRect(x, y, filled, edge, barShade.set(fill).lerp(Color.BLACK, 0.4f));
+        for (int i = 1; i < 10; i++) {
+            GameApp.drawRect(x + width * i / 10f - 1f, y, 2f, height, OUTLINE);
+        }
+
+        // ijzeren eindstukken
+        for (float capX : new float[]{x - 14f, x + width + 2f}) {
+            GameApp.drawRect(capX - 2f, y - 11f, 16f, height + 22f, OUTLINE);
+            GameApp.drawRect(capX, y - 9f, 12f, height + 18f, IRON);
+            GameApp.drawRect(capX, y - 9f, 3f, height + 18f, STONE_LIGHT);
+            GameApp.drawRect(capX + 4f, y + height + 1f, 4f, 4f, BRONZE);
+            GameApp.drawRect(capX + 4f, y - 5f, 4f, 4f, BRONZE);
+            GameApp.drawRect(capX + 3f, y + height / 2f - 3f, 6f, 6f, fill);      // edelsteen
+        }
+    }
+
     private Monster findEngagedBeast(float viewLeft, float viewRight) {
         for (Monster monster : monsters) {
-            if (monster.isStationed() && monster.isAlive() && monster.isEngaged()
+            if (monster.isBoss() && monster.isAlive() && monster.isEngaged()
                     && monster.getX() > viewLeft && monster.getX() < viewRight) {
                 return monster;
             }
@@ -1125,6 +1452,9 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         }
         if (gateOpenTime >= 0f) {
             return "The gate is opening...";
+        }
+        if (wavesCleared == waves.length) {
+            return "Defeat the guardian to open the gate";
         }
         return "Fight your way to the gate   (waves cleared: " + wavesCleared + " / " + waves.length + ")";
     }
