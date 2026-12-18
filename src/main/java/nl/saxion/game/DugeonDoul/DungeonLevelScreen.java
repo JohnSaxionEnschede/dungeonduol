@@ -520,6 +520,11 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         super.render(delta);
         delta = Math.min(delta, 1f / 30f);
 
+        // DEV: sneltoetsen 1-4 springen naar dat level
+        if (DevKeys.checkLevelJump()) {
+            return;
+        }
+
         if (data.skipKey && GameApp.isKeyJustPressed(Input.Keys.F)) {
             GameApp.switchScreen(data.nextScreen);
             return;
