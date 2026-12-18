@@ -106,7 +106,6 @@ public class Player {
     Cooldown dashCd;
     Cooldown ability1Cd;
     Cooldown ability2Cd;
-    Cooldown healCd;
 
     // Lijsten
     private final List<Cooldown> cooldownLijst = new ArrayList<>();
@@ -157,6 +156,11 @@ public class Player {
     private float timeSinceDash = 99f;
     private float dashStartX;
     private boolean healRequested;
+    private static final int START_POTIONS = 1;
+    private static final float HEAL_HOLD_TIME = 0.8f;   // zo lang ingedrukt houden
+    private int potions = START_POTIONS;
+    private float healHoldTime = 0f;
+    private boolean waitForHealRelease;                  // eerst loslaten voor de volgende
     private float healEffectTime = -1f;
     private boolean barrageRequested;
     private boolean showStunStars;
@@ -174,7 +178,6 @@ public class Player {
         this.heavyAttackCd = createCooldown(stats.heavyAttackCd);
         this.ability1Cd = createCooldown(stats.ability1Cooldown);
         this.ability2Cd = createCooldown(stats.ability2Cooldown);
-        this.healCd = createCooldown(8f);
 
         // Place and Keys
         this.spawnX = spawnX;
@@ -435,11 +438,8 @@ public class Player {
             dashStartX = x;
             dashDirection = facingLeft ? -1f : 1f; // voorwaarde ? waarde_als_waar : waarde_als_onwaar (if-else statement)
             dashCd.start();
-        } else if (canStartAttack && GameApp.isKeyJustPressed(healingKey) && healCd.isReady()) {
-            healCd.start();
-            healRequested = true;
         }
-
+        updateHealHold(delta, !stunned && !isBlocking);
         playSwingSound();
 
         // knockback
@@ -566,6 +566,28 @@ public class Player {
         boolean result = healRequested;
         healRequested = false;
         return result;
+    }
+
+    private void updateHealHold(float delta, boolean allowed) {
+        boolean pressed = GameApp.isKeyPressed(healingKey);
+
+        if (!pressed) {
+            waitForHealRelease = false;   // losgelaten: volgende mag weer
+            healHoldTime = 0f;
+            return;
+        }
+        if (!allowed || potions <= 0 || waitForHealRelease) {
+            healHoldTime = 0f;
+            return;
+        }
+
+        healHoldTime += delta;
+        if (healHoldTime >= HEAL_HOLD_TIME) {
+            potions--;
+            healRequested = true;
+            healHoldTime = 0f;
+            waitForHealRelease = true;
+        }
     }
 
     public void receiveHeal(int amount) {
