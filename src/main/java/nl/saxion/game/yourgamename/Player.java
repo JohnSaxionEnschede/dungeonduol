@@ -86,7 +86,7 @@ public class Player {
     public static final float SPRITE_SIZE = 200f;
     private static final int MAX_HEALTH = 100;
     private static final float GRAVITY = 1500f;
-    private static final float JUMP_SPEED = 700f;
+    private static final float JUMP_SPEED = 650f;
     private static final float SPRITE_FOOT_OFFSET = SPRITE_SIZE * 0.43f;
     private static final float FOOT_HALF_WIDTH = 18f;   // halve breedte van de voeten (het poppetje zelf is ~40px)
     private static final float STEP_HEIGHT = 14f;       // zo hoog kun je zonder springen opstappen
