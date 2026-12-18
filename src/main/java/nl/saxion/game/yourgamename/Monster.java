@@ -621,6 +621,9 @@ public final class Monster {
     private boolean looted;
     private boolean sealed;         // bewaker wacht: onkwetsbaar tot zijn arena dicht is
     private float exposedTime;      // na een perfecte block/dodge: dubbele schade
+    private boolean networkCopy;    // kopie van de host: alleen tekenen
+    private boolean networkEngaged;
+    private boolean networkStrike;
     private Player defender;
     private boolean dodged;
 
@@ -738,6 +741,9 @@ public final class Monster {
 
     /** De klap komt bijna: nu blocken of dashen. */
     public boolean isAboutToStrike() {
+        if (networkCopy) {
+            return networkStrike && health > 0;
+        }
         if (health <= 0 || def.ranged || attack == null || attackHit) {
             return false;
         }
@@ -1617,11 +1623,84 @@ public final class Monster {
         return i;
     }
 
+    // ---------------- multiplayer in de dungeon: alles wat de andere spelers moeten zien ----------------
+
+    /** Projectiel alleen om te tekenen (bij de andere spelers; raakt niemand). */
+    public static Projectile visualProjectile(float x, float y, float velocityX) {
+        return new Projectile(x, y, velocityX, 0);
+    }
+
+    /** Hoe deze vijand gemaakt is: 0 = gewone vijand, 1 = bewaker, 2 = opgeroepen hulp. */
+    public int getNetworkRole() {
+        return minion ? 2 : (stationed ? 1 : 0);
+    }
+
+    /** Maakt een kopie bij een andere speler (alleen om te tekenen, de host rekent hem uit). */
+    public static Monster networkCopy(Kind kind, int role, float x, float groundY, float areaLeft, float areaRight) {
+        Monster monster = switch (role) {
+            case 1 -> new Monster(kind, x, groundY, true, areaLeft, areaRight);
+            case 2 -> minion(kind, x, groundY, areaLeft, areaRight);
+            default -> new Monster(kind, x, groundY);
+        };
+        monster.networkCopy = true;
+        return monster;
+    }
+
+    /** Volledige toestand voor de dungeon: de 8 waarden van writeNetworkState plus effecten. */
+    public void writeDungeonNetworkState(StringBuilder sb) {
+        writeNetworkState(sb);
+        sb.append(' ').append(y).append(' ').append(groundY)
+                .append(' ').append(enraged ? 1 : 0).append(' ').append(sealed ? 1 : 0)
+                .append(' ').append(special.ordinal())
+                .append(' ').append(isEngaged() ? 1 : 0).append(' ').append(isAboutToStrike() ? 1 : 0)
+                .append(' ').append(hurtFlash)
+                .append(' ').append(flames.size());
+        for (Flame flame : flames) {
+            sb.append(' ').append(flame.x).append(' ').append(flame.age);
+        }
+        sb.append(' ').append(shockwaves.size());
+        for (Shockwave wave : shockwaves) {
+            sb.append(' ').append(wave.x);
+        }
+    }
+
+    /** Tegenhanger van writeDungeonNetworkState; geeft de index erna terug. */
+    public int applyDungeonNetworkState(String[] parts, int i) {
+        i = applyNetworkState(parts, i);
+        y = Float.parseFloat(parts[i++]);
+        groundY = Float.parseFloat(parts[i++]);
+        enraged = parts[i++].equals("1");
+        sealed = parts[i++].equals("1");
+        special = Special.values()[Integer.parseInt(parts[i++])];
+        networkEngaged = parts[i++].equals("1");
+        networkStrike = parts[i++].equals("1");
+        hurtFlash = Float.parseFloat(parts[i++]);
+        flames.clear();
+        int flameCount = Integer.parseInt(parts[i++]);
+        for (int f = 0; f < flameCount; f++) {
+            Flame flame = new Flame(Float.parseFloat(parts[i++]));
+            flame.age = Float.parseFloat(parts[i++]);
+            flames.add(flame);
+        }
+        shockwaves.clear();
+        int waveCount = Integer.parseInt(parts[i++]);
+        for (int w = 0; w < waveCount; w++) {
+            shockwaves.add(new Shockwave(Float.parseFloat(parts[i++]), 0f));
+        }
+        return i;
+    }
+
+    /** Neemt een kopie over als echte vijand (de host is weg, deze computer rekent nu). */
+    public void becomeSimulated() {
+        networkCopy = false;
+    }
+
     private Anim[] networkAnims() {
         List<Anim> anims = new ArrayList<>(List.of(def.idle, def.walk, def.hurt, def.death));
         for (Attack option : def.attacks) {
             anims.add(option.anim);
         }
+        anims.add(def.block);   // mag null zijn (niet elke vijand kan blocken)
         return anims.toArray(new Anim[0]);
     }
 
@@ -1700,6 +1779,9 @@ public final class Monster {
 
     /** Aan het vechten (of net geraakt): dan laten we de levensbalk zien. */
     public boolean isEngaged() {
+        if (networkCopy) {
+            return networkEngaged;
+        }
         return !stationed || provokedTime > 0f || attack != null || health < def.maxHealth;
     }
 

@@ -51,7 +51,8 @@ final class Rewards {
     private static final float MAGNET_SPEED = 750f;
     private static final float AUTO_COLLECT_AFTER = 5f;
 
-    final Stats[] stats = {new Stats(), new Stats()};
+    /** Cijfers per spelernummer: stats[0] = P1 ... stats[3] = P4. */
+    final Stats[] stats = {new Stats(), new Stats(), new Stats(), new Stats()};
     private final List<Coin> coins = new ArrayList<>();
     private boolean banked;
 
@@ -68,8 +69,9 @@ final class Rewards {
     }
 
     void reset() {
-        stats[0] = new Stats();
-        stats[1] = new Stats();
+        for (int i = 0; i < stats.length; i++) {
+            stats[i] = new Stats();
+        }
         coins.clear();
         banked = false;
     }
@@ -86,7 +88,7 @@ final class Rewards {
         }
     }
 
-    void update(float delta, Player[] players, Terrain terrain) {
+    void update(float delta, Player[] players, int[] slots, Terrain terrain) {
         Iterator<Coin> iterator = coins.iterator();
         while (iterator.hasNext()) {
             Coin coin = iterator.next();
@@ -99,7 +101,7 @@ final class Rewards {
                 float dy = players[nearest].getFeetY() + 20f - coin.y;
                 float distance = (float) Math.sqrt(dx * dx + dy * dy);
                 if (distance < 30f) {
-                    stats[nearest].coins++;
+                    stats[slots[nearest] - 1].coins++;
                     Sfx.COIN_PICKUP.play();
                     iterator.remove();
                     continue;
@@ -140,16 +142,55 @@ final class Rewards {
     }
 
     /** Level gehaald: alles wat nog ligt gaat naar de dichtstbijzijnde speler en in de buidel. */
-    void finish(Player[] players) {
+    void finish(Player[] players, int[] slots) {
         if (banked) {
             return;
         }
         banked = true;
         for (Coin coin : coins) {
-            stats[Math.max(0, nearest(coin, players))].coins++;
+            stats[slots[Math.max(0, nearest(coin, players))] - 1].coins++;
         }
         coins.clear();
-        purse += stats[0].coins + stats[1].coins;
+        for (Stats s : stats) {
+            purse += s.coins;
+        }
+    }
+
+    // ---------------- multiplayer: de host stuurt munten en cijfers naar de andere spelers ----------------
+
+    void writeNetworkState(StringBuilder sb) {
+        sb.append(' ').append(purse).append(' ').append(banked ? 1 : 0);
+        for (Stats s : stats) {
+            sb.append(' ').append(s.kills).append(' ').append(s.damageDealt).append(' ').append(s.damageTaken)
+                    .append(' ').append(s.coins).append(' ').append(s.downs).append(' ').append(s.perfects);
+        }
+        sb.append(' ').append(coins.size());
+        for (Coin coin : coins) {
+            sb.append(' ').append(Math.round(coin.x)).append(' ').append(Math.round(coin.y));
+        }
+    }
+
+    int applyNetworkState(String[] parts, int i) {
+        purse = Integer.parseInt(parts[i++]);
+        banked = parts[i++].equals("1");
+        for (Stats s : stats) {
+            s.kills = Integer.parseInt(parts[i++]);
+            s.damageDealt = Integer.parseInt(parts[i++]);
+            s.damageTaken = Integer.parseInt(parts[i++]);
+            s.coins = Integer.parseInt(parts[i++]);
+            s.downs = Integer.parseInt(parts[i++]);
+            s.perfects = Integer.parseInt(parts[i++]);
+        }
+        coins.clear();
+        int count = Integer.parseInt(parts[i++]);
+        for (int c = 0; c < count; c++) {
+            Coin coin = new Coin();
+            coin.x = Integer.parseInt(parts[i++]);
+            coin.y = Integer.parseInt(parts[i++]);
+            coin.age = 1f;   // neemt de host het over, dan worden ze meteen opgepakt
+            coins.add(coin);
+        }
+        return i;
     }
 
     /** Binnen een sprite batch aanroepen. */
@@ -161,18 +202,26 @@ final class Rewards {
     }
 
     /**
-     * @param shown seconden dat het scherm al open is (voor het optellen en de "druk op ENTER")
+     * @param shown   seconden dat het scherm al open is (voor het optellen en de "druk op ENTER")
+     * @param slots   spelernummers (1..4) van de spelers, in volgorde
+     * @param names   naam boven elk vak (bv. "KNIGHT" of "P3 ARCHER")
+     * @param colors  kleur van de streep boven elk vak
+     * @param prompt  onderaan, bv. "Press ENTER to continue"
      */
     void drawResults(float centerX, float worldWidth, float worldHeight, String title, float levelTime,
-                     float shown) {
+                     float shown, int[] slots, String[] names, String[] colors, String prompt) {
         float count = Math.min(1f, shown / 1.2f);      // cijfers tellen op
+        int players = slots.length;
+        float boxWidth = players <= 2 ? 400f : 280f;
+        float gap = players <= 2 ? 60f : 22f;
+        float firstX = centerX - (players * boxWidth + (players - 1) * gap) / 2f;
         GameApp.enableTransparency();
         GameApp.startShapeRenderingFilled();
         GameApp.drawRect(centerX - worldWidth / 2f, 0f, worldWidth, worldHeight, new Color(0f, 0f, 0f, 0.86f));
-        for (int i = 0; i < 2; i++) {
-            float x = centerX + (i == 0 ? -430f : 30f);
-            GameApp.drawRect(x, 150f, 400f, 390f, "slate-900");
-            GameApp.drawRect(x, 534f, 400f, 6f, i == 0 ? "green-500" : "sky-500");
+        for (int i = 0; i < players; i++) {
+            float x = firstX + i * (boxWidth + gap);
+            GameApp.drawRect(x, 150f, boxWidth, 390f, "slate-900");
+            GameApp.drawRect(x, 534f, boxWidth, 6f, colors[i]);
         }
         GameApp.endShapeRendering();
         GameApp.disableTransparency();
@@ -182,37 +231,49 @@ final class Rewards {
         GameApp.drawTextCentered("lvlBig", title, centerX, 650f, "white");
         GameApp.drawTextCentered("lvlMid", String.format("Time %d:%02d      Purse: %d coins",
                 seconds / 60, seconds % 60, purse), centerX, 590f, "amber-200");
-        int best = stats[0].score() == stats[1].score() ? -1 : (stats[0].score() > stats[1].score() ? 0 : 1);
-        for (int i = 0; i < 2; i++) {
-            Stats s = stats[i];
-            float x = centerX + (i == 0 ? -230f : 230f);
-            GameApp.drawTextCentered("lvlMid", i == 0 ? "KNIGHT" : "ARCHER", x, 500f, "white");
+        int best = -1;
+        boolean tie = false;
+        for (int i = 0; i < players; i++) {
+            int score = stats[slots[i] - 1].score();
+            if (best < 0 || score > stats[slots[best] - 1].score()) {
+                best = i;
+                tie = false;
+            } else if (score == stats[slots[best] - 1].score()) {
+                tie = true;
+            }
+        }
+        float half = boxWidth / 2f;
+        for (int i = 0; i < players; i++) {
+            Stats s = stats[slots[i] - 1];
+            float x = firstX + i * (boxWidth + gap) + half;
+            GameApp.drawTextCentered("lvlMid", names[i], x, 500f, "white");
             for (int star = 0; star < 3; star++) {
                 boolean earned = star < s.stars() && shown > 0.4f + star * 0.35f;
-                int frame = 0;
                 GameApp.getSpriteBatch().setColor(earned ? Color.WHITE : new Color(0.25f, 0.25f, 0.3f, 1f));
-                GameApp.drawSpritesheetFrame("coin", 0, frame, x - 84f + star * 60f, 430f, 48f, 48f);
+                GameApp.drawSpritesheetFrame("coin", 0, 0, x - 84f + star * 60f, 430f, 48f, 48f);
                 GameApp.getSpriteBatch().setColor(Color.WHITE);
             }
-            line(x, 395f, "Kills", Math.round(s.kills * count));
-            line(x, 360f, "Damage dealt", Math.round(s.damageDealt * count));
-            line(x, 325f, "Damage taken", Math.round(s.damageTaken * count));
-            line(x, 290f, "Times down", s.downs);
-            line(x, 255f, "Coins", Math.round(s.coins * count));
-            line(x, 225f, "Perfect defends", Math.round(s.perfects * count));
+            float labelX = x - half + 50f;
+            float valueX = x + half - 70f;
+            line(labelX, valueX, 395f, "Kills", Math.round(s.kills * count));
+            line(labelX, valueX, 360f, "Damage dealt", Math.round(s.damageDealt * count));
+            line(labelX, valueX, 325f, "Damage taken", Math.round(s.damageTaken * count));
+            line(labelX, valueX, 290f, "Times down", s.downs);
+            line(labelX, valueX, 255f, "Coins", Math.round(s.coins * count));
+            line(labelX, valueX, 225f, "Perfect defends", Math.round(s.perfects * count));
             GameApp.drawTextCentered("lvlMid", "Score " + Math.round(s.score() * count), x, 195f, "amber-200");
-            if (i == best && count >= 1f) {
+            if (i == best && !tie && count >= 1f) {
                 GameApp.drawTextCentered("lvlSmall", "TOP FIGHTER", x, 164f, "amber-400");
             }
         }
         if (shown > 1.2f) {
-            GameApp.drawTextCentered("lvlMid", "Press ENTER to continue", centerX, 100f, "white");
+            GameApp.drawTextCentered("lvlMid", prompt, centerX, 100f, "white");
         }
         GameApp.endSpriteRendering();
     }
 
-    private static void line(float x, float y, String label, int value) {
-        GameApp.drawText("lvlSmall", label, x - 150f, y, "slate-300");
-        GameApp.drawText("lvlSmall", String.valueOf(value), x + 110f, y, "white");
+    private static void line(float labelX, float valueX, float y, String label, int value) {
+        GameApp.drawText("lvlSmall", label, labelX, y, "slate-300");
+        GameApp.drawText("lvlSmall", String.valueOf(value), valueX, y, "white");
     }
 }

@@ -5,6 +5,9 @@ import com.badlogic.gdx.Input;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.math.MathUtils;
+import nl.saxion.game.network.NetClient;
+import nl.saxion.game.network.OnlineSession;
+import nl.saxion.game.yourgamename.CharacterCatalog;
 import nl.saxion.game.yourgamename.Sfx;
 import nl.saxion.game.yourgamename.Deathscreen;
 import nl.saxion.game.yourgamename.Monster;
@@ -18,8 +21,13 @@ import nl.saxion.gameapp.GameApp;
 import nl.saxion.gameapp.screens.ScalableGameScreen;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -66,7 +74,20 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
     private static final Color KNIGHT_HEALTH = new Color(0.20f, 0.58f, 0.27f, 1f);
     private static final Color ARCHER_HEALTH = new Color(0.17f, 0.45f, 0.70f, 1f);
     private static final Color BOSS_HEALTH = new Color(0.66f, 0.13f, 0.16f, 1f);
+    /** Kleur van de levensbalk per spelernummer (P1 t/m P4). */
+    private static final Color[] SLOT_HEALTH = {KNIGHT_HEALTH, ARCHER_HEALTH,
+            new Color(0.70f, 0.24f, 0.22f, 1f), new Color(0.80f, 0.58f, 0.16f, 1f)};
+    private static final String[] SLOT_COLOR = {"green-400", "sky-400", "red-400", "amber-400"};
+    private static final String[] SLOT_RESULT_COLOR = {"green-500", "sky-500", "red-500", "amber-500"};
+    private static final float PLAYER_SEND_INTERVAL = 1f / 30f;
+    private static final float WORLD_SEND_INTERVAL = 1f / 20f;
     private final Color barShade = new Color();
+
+    /**
+     * Offline: de karakters van speler 1 (WASD) en speler 2 (pijltjes).
+     * Het karakterscherm (KarakterScreen) zet hier de keuze neer.
+     */
+    public static final String[] localCharacters = {"knight", "archer"};
 
     // ---------------- kleine hulpklassen ----------------
 
@@ -244,11 +265,28 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
     private final int columns;
     private final float levelWidth;
     private final float gateX;
-    private final Player player1;   // knight
-    private final Player player2;   // archer
-    private final Player[] players;
-    private final float[] lastSafeX = new float[2];
+    // spelers: offline 2 op één toetsenbord, online 2 tot 4 (elk op een eigen computer)
+    private Player[] players = new Player[0];
+    private int[] slots = new int[0];             // spelernummer (1..4) van elke speler
+    private float[] lastSafeX = new float[0];
+    private int[] lastHealth = new int[0];
+    private boolean[] down = new boolean[0];
     private final PauseMenu pauseMenu = new PauseMenu();
+
+    // online (session == null: offline). De host (laagste spelernummer) rekent de wereld uit:
+    // vijanden, waves, munten, kisten, arena en poort. De anderen tekenen wat de host stuurt.
+    private OnlineSession session;
+    private Player localPlayer;
+    private final Map<Monster, Integer> monsterIds = new IdentityHashMap<>();
+    private final Map<Integer, Monster> monstersById = new HashMap<>();
+    private int nextMonsterId;
+    private float playerSendTimer;
+    private float worldSendTimer;
+    private boolean wasHost;
+    private int networkSpawned;                   // van de host: hoeveel vijanden de wave al stuurde
+    private int networkRemaining = -1;            // van de host: hoeveel vijanden er nog over zijn
+    private String networkMessage = "";
+    private float networkMessageTime;
 
     private final int[] heights;        // grondhoogte per kolom (tegels)
     private final int[] ceiling;        // plafonddikte per kolom (tegels)
@@ -268,8 +306,8 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
     private int wavesCleared;
 
     private final Rewards rewards = new Rewards();
-    private final boolean[] down = new boolean[2];
-    private int barrageOwner;
+    private Player barrageOwner;
+    private boolean barrageDealsDamage;   // false: pijlenregen van een andere computer (alleen tekenen)
     private static final float FIRE_DRAW_WIDTH = 84f;
     /** De arena van een bewaker is zo ver breder dan zijn eigen gebied (aan elke kant). */
     private static final float ARENA_MARGIN = 100f;
@@ -304,9 +342,6 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         this.decor = data.decor;
         heights = new int[columns];
         ceiling = new int[columns];
-        player1 = YourGameScreen.createPlayer("knight", 200f, true);
-        player2 = YourGameScreen.createPlayer("archer", 330f, false);
-        players = new Player[]{player1, player2};
 
         for (int[] segment : data.terrain) {
             for (int column = segment[0]; column < segment[1]; column++) {
@@ -437,12 +472,25 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
 
     @Override
     public void show() {
-        player1.reset(groundAt(200f));
-        player2.reset(groundAt(330f));
-        player1.setDebugKeys(false);
-        player2.setDebugKeys(false);
-        lastSafeX[0] = player1.getX();
-        lastSafeX[1] = player2.getX();
+        session = OnlineSession.current();
+        buildPlayers();
+        for (int i = 0; i < players.length; i++) {
+            Player player = players[i];
+            float spawnX = spawnX(i);
+            player.reset(groundAt(spawnX));
+            player.setDebugKeys(false);
+            lastSafeX[i] = player.getX();
+            lastHealth[i] = player.getHealth();
+        }
+        monsterIds.clear();
+        monstersById.clear();
+        nextMonsterId = 1;
+        playerSendTimer = 0f;
+        worldSendTimer = 0f;
+        networkSpawned = 0;
+        networkRemaining = -1;
+        networkMessage = "";
+        wasHost = simulatesWorld();
 
         monsters.clear();
         enemyArrows.clear();
@@ -454,7 +502,7 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         }
         activeWave = null;
         wavesCleared = 0;
-        for (Beast beast : data.beasts) {
+        for (Beast beast : simulatesWorld() ? data.beasts : List.<Beast>of()) {   // anders stuurt de host ze
             Monster boss = Monster.stationed(beast.kind, groundAt((beast.left + beast.right) / 2f),
                     beast.left, beast.right);
             boss.seal();
@@ -466,8 +514,6 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         }
         rewards.reset();
         arenaBoss = null;
-        down[0] = false;
-        down[1] = false;
 
         levelTime = 0f;
         gateOpenTime = -1f;
@@ -520,27 +566,38 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         super.render(delta);
         delta = Math.min(delta, 1f / 30f);
 
-        if (data.skipKey && GameApp.isKeyJustPressed(Input.Keys.F)) {
+        if (session == null && data.skipKey && GameApp.isKeyJustPressed(Input.Keys.F)) {
             GameApp.switchScreen(data.nextScreen);
             return;
         }
+        if (session != null && processNetwork()) {
+            return;   // de host ging naar het volgende level
+        }
 
-        if (GameApp.isKeyJustPressed(Input.Keys.ESCAPE) && completeTime < 0f
-                && (player1.getHealth() > 0 || player2.getHealth() > 0)) {
+        if (GameApp.isKeyJustPressed(Input.Keys.ESCAPE) && completeTime < 0f && anyPlayerAlive()) {
             pauseMenu.toggle(getWorldHeight());
         }
 
         pauseMenu.update(delta);
+        boolean menuOpen = pauseMenu.isPaused() || pauseMenu.getOverlayAlpha() > 0.01f;
         if (showingResults()) {
             completeTime += delta;
-            if (completeTime > RESULTS_AFTER + 1.2f && GameApp.isKeyJustPressed(Input.Keys.ENTER)) {
+            if (completeTime > RESULTS_AFTER + 1.2f && GameApp.isKeyJustPressed(Input.Keys.ENTER)
+                    && simulatesWorld()) {
+                if (session != null) {
+                    session.net.send("GO " + data.nextScreen);   // iedereen gaat mee
+                }
                 GameApp.switchScreen(data.nextScreen);
                 return;
             }
-        } else if (!pauseMenu.isPaused() && pauseMenu.getOverlayAlpha() <= 0.01f) {
-            if (updateGame(delta)) {
+        } else if (session != null || !menuOpen) {
+            // online loopt de wereld door; alleen je eigen speler staat stil zolang het menu open is
+            if (updateGame(delta, menuOpen)) {
                 return;
             }
+        }
+        if (session != null) {
+            sendNetwork(delta);
         }
 
         drawWorld();
@@ -550,14 +607,16 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
 
         if (showingResults()) {
             rewards.drawResults(cameraX, getWorldWidth(), getWorldHeight(), "LEVEL " + data.number + " COMPLETE",
-                    levelTime, completeTime - RESULTS_AFTER);
+                    levelTime, completeTime - RESULTS_AFTER, slots, playerNames(), resultColors(),
+                    simulatesWorld() ? "Press ENTER to continue" : "Waiting for P" + hostSlot() + " to continue...");
         }
 
         if (pauseMenu.getOverlayAlpha() > 0.01f) {
             PauseMenu.Action action = pauseMenu.render(delta, cameraX, getWorldHeight() / 2f,
                     getWorldWidth(), getWorldHeight(), getMouseX(), getMouseY());
             switch (action) {
-                case RESTART -> GameApp.switchScreen(data.screenName);
+                // online: terug naar het karakterscherm (nieuwe lobby)
+                case RESTART -> GameApp.switchScreen(session != null ? "OnlineLobby" : data.screenName);
                 case MAIN_MENU -> GameApp.switchScreen("MainMenuScreen");
                 case EXIT -> Gdx.app.exit();
                 default -> { }
@@ -565,12 +624,20 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         }
     }
 
-    /** @return true als er naar een ander scherm is gewisseld */
-    private boolean updateGame(float delta) {
+    /**
+     * @param localFrozen het pauzemenu is open: je eigen speler doet niets (online loopt de rest door)
+     * @return true als er naar een ander scherm is gewisseld
+     */
+    private boolean updateGame(float delta, boolean localFrozen) {
+        boolean host = simulatesWorld();
         levelTime += delta;
         bannerTime = Math.max(0f, bannerTime - delta);
+        networkMessageTime = Math.max(0f, networkMessageTime - delta);
 
         for (Player player : players) {
+            if (localFrozen && !player.isRemote()) {
+                continue;
+            }
             player.update(delta, terrain, platforms, levelWidth);
             player.updateArrows(delta, levelWidth);
             // pijlen stoppen tegen rotswanden
@@ -580,11 +647,14 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
                 }
             }
         }
-        if (player1.consumeHealRequest()) {
-            player2.receiveHeal(Player.HEAL_AMOUNT);
-        }
-        if (player2.consumeHealRequest()) {
-            player1.receiveHeal(Player.HEAL_AMOUNT);
+        for (Player player : players) {
+            if (!player.isRemote() && player.consumeHealRequest()) {
+                // een potion geneest de dichtstbijzijnde andere speler die nog leeft
+                Player target = nearestOtherLivingPlayer(player);
+                if (target != null) {
+                    target.receiveHeal(Player.HEAL_AMOUNT);
+                }
+            }
         }
 
         updateCamera(delta);
@@ -592,62 +662,69 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         float viewRight = cameraX + getWorldWidth() / 2f;
         float maxPlayerX = isGateOpen() ? levelWidth : gateX - 90f;
         for (Player player : players) {
-            if (player.getHealth() <= 0) {
-                continue;   // een dode speler blijft liggen en schuift niet met het beeld mee
+            if (player.getHealth() <= 0 || player.isRemote()) {
+                continue;   // een dode speler blijft liggen; een andere computer houdt zijn eigen speler bij
             }
             player.clampX(viewLeft + VIEW_MARGIN, Math.min(viewRight - VIEW_MARGIN, maxPlayerX));
             if (arenaBoss != null) {
                 player.clampX(arenaLeft + 30f, arenaRight - 30f);
             }
         }
-        int[] healthBefore = {player1.getHealth(), player2.getHealth()};
         updateSpikes();
 
-        updateWaves(delta);
-        updateMonsters(delta, viewLeft, viewRight);
-        trackDamageTaken(healthBefore);
-        handlePlayerAttacks();
-        if (player1.consumeBarrageRequest()) {
-            startBarrage(player1);
+        if (host) {
+            updateWaves(delta);
+            updateMonsters(delta, viewLeft, viewRight);
+            trackDamageTaken();
+        } else {
+            // de pijlen van de vijanden schuiven door tot de host de nieuwe plek stuurt
+            for (Monster.Projectile arrow : enemyArrows) {
+                arrow.update(delta, new Player[0], -1e6f, 1e6f);
+            }
         }
-        if (player2.consumeBarrageRequest()) {
-            startBarrage(player2);
+        handlePlayerAttacks();
+        for (Player player : players) {
+            if (!player.isRemote() && player.consumeBarrageRequest()) {
+                startBarrage(player);
+            }
         }
         updateBarrage(delta);
-        updateEnrage();
-        updateArena();
-        for (Monster monster : monsters) {
-            if (monster.consumeCrash()) {
-                addFloatingText("STUNNED!", "yellow-300", monster.getX(), monster.getTopY() + 20f);
+        if (host) {
+            updateEnrage();
+            updateArena();
+            for (Monster monster : monsters) {
+                if (monster.consumeCrash()) {
+                    addFloatingText("STUNNED!", "yellow-300", monster.getX(), monster.getTopY() + 20f);
+                }
             }
+            updateChests();
+            for (Monster monster : monsters) {
+                Player defender = monster.consumeDefender();
+                if (defender != null) {
+                    rewards.stats[slotOf(defender) - 1].perfects++;
+                    Sfx.PERFECT.play();
+                    addFloatingText(monster.wasDodged() ? "PERFECT DODGE!" : "PERFECT BLOCK!", "yellow-300",
+                            defender.getX(), defender.getFeetY() + 100f);
+                }
+                int loot = monster.consumeLoot();
+                if (loot > 0) {
+                    rewards.burst(monster.getX(), monster.getBodyY() + 10f, loot);
+                }
+            }
+            rewards.update(delta, players, slots, terrain);
         }
-        updateChests();
-        for (Monster monster : monsters) {
-            Player defender = monster.consumeDefender();
-            if (defender != null) {
-                rewards.stats[defender == player1 ? 0 : 1].perfects++;
-                Sfx.PERFECT.play();
-                addFloatingText(monster.wasDodged() ? "PERFECT DODGE!" : "PERFECT BLOCK!", "yellow-300",
-                        defender.getX(), defender.getFeetY() + 100f);
-            }
-            int loot = monster.consumeLoot();
-            if (loot > 0) {
-                rewards.burst(monster.getX(), monster.getBodyY() + 10f, loot);
-            }
-        }
-        rewards.update(delta, players, terrain);
         updateFloatingTexts(delta);
         updateSparkles(delta, viewLeft);
 
         // de poort gaat pas open als alle waves en alle bewakers verslagen zijn
-        if (gateOpenTime < 0f && wavesCleared == waves.length && !guardianAlive()) {
+        if (host && gateOpenTime < 0f && wavesCleared == waves.length && !guardianAlive()) {
             gateOpenTime = 0f;
             Sfx.GATE.play();
         }
         if (gateOpenTime >= 0f) {
             gateOpenTime += delta;
         }
-        if (completeTime < 0f && isGateOpen()) {
+        if (host && completeTime < 0f && isGateOpen()) {
             for (Player player : players) {
                 if (player.getHealth() > 0 && player.getX() >= gateX) {
                     completeTime = 0f;
@@ -658,30 +735,64 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         if (completeTime >= 0f) {
             completeTime += delta;
             if (completeTime >= RESULTS_AFTER) {
-                rewards.finish(players);
+                if (host) {
+                    rewards.finish(players, slots);
+                }
                 bannerTime = 0f;
             }
         }
 
-        if (player1.getHealth() == 0 && player2.getHealth() == 0
-                && player1.isDeathAnimationFinished() && player2.isDeathAnimationFinished()) {
-            Deathscreen.retryScreen = data.screenName;
+        if (allPlayersDown()) {
+            Deathscreen.retryScreen = session != null ? "OnlineLobby" : data.screenName;
             GameApp.switchScreen("DeathScreen");
             return true;
         }
         return false;
     }
 
+    private boolean anyPlayerAlive() {
+        for (Player player : players) {
+            if (player.getHealth() > 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean allPlayersDown() {
+        for (Player player : players) {
+            if (player.getHealth() > 0 || !player.isDeathAnimationFinished()) {
+                return false;
+            }
+        }
+        return players.length > 0;
+    }
+
+    private Player nearestOtherLivingPlayer(Player from) {
+        Player nearest = null;
+        for (Player other : players) {
+            if (other != from && other.getHealth() > 0
+                    && (nearest == null || Math.abs(other.getX() - from.getX()) < Math.abs(nearest.getX() - from.getX()))) {
+                nearest = other;
+            }
+        }
+        return nearest;
+    }
+
     private boolean showingResults() {
         return completeTime >= RESULTS_AFTER;
     }
 
-    private void trackDamageTaken(int[] healthBefore) {
+    /** Telt hoeveel leven elke speler sinds de vorige frame verloor (ook spelers op een andere computer). */
+    private void trackDamageTaken() {
         for (int i = 0; i < players.length; i++) {
-            rewards.stats[i].damageTaken += Math.max(0, healthBefore[i] - players[i].getHealth());
-            boolean isDown = players[i].getHealth() <= 0;
+            Rewards.Stats stats = rewards.stats[slots[i] - 1];
+            int health = players[i].getHealth();
+            stats.damageTaken += Math.max(0, lastHealth[i] - health);
+            lastHealth[i] = health;
+            boolean isDown = health <= 0;
             if (isDown && !down[i]) {
-                rewards.stats[i].downs++;
+                stats.downs++;
             }
             down[i] = isDown;
         }
@@ -753,15 +864,23 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         arenaLeft = left;
         arenaRight = right;
         boss.unseal();
-        Sfx.ARENA_SEAL.play();
         boss.roar();
+        pullIntoArena(left, right, first.getX());
+        if (session != null) {
+            session.net.send("AR " + left + " " + right + " " + first.getX());   // de anderen komen ook binnen
+        }
+        showBanner(boss.getName().toUpperCase(), "The arena is sealed!");
+    }
+
+    /** Eigen spelers die buiten de arena staan komen bij de speler die hem dichtdeed. */
+    private void pullIntoArena(float left, float right, float firstX) {
+        Sfx.ARENA_SEAL.play();
         for (Player player : players) {
-            if (player.getX() < left + 30f || player.getX() > right - 30f) {
-                float x = MathUtils.clamp(first.getX(), left + 60f, right - 60f);
+            if (!player.isRemote() && (player.getX() < left + 30f || player.getX() > right - 30f)) {
+                float x = MathUtils.clamp(firstX, left + 60f, right - 60f);
                 player.placeAt(x, groundAt(x));
             }
         }
-        showBanner(boss.getName().toUpperCase(), "The arena is sealed!");
     }
 
     /** Waarschuwing en vuurzuilen van de demon (binnen een sprite batch). */
@@ -839,6 +958,9 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
     private void updateSpikes() {
         for (int i = 0; i < players.length; i++) {
             Player player = players[i];
+            if (player.isRemote()) {
+                continue;   // die computer let zelf op kuilen
+            }
             float x = player.getX();
             float ground = groundHeight(x - 18f, x + 18f);
             boolean onGround = Math.abs(player.getFeetY() - ground) < 1f;
@@ -879,7 +1001,7 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         }
         float followX = count > 0 ? sum / count : cameraX;
 
-        if (activeWave == null && wavesCleared < waves.length && count > 0
+        if (simulatesWorld() && activeWave == null && wavesCleared < waves.length && count > 0
                 && followX >= waves[wavesCleared].triggerX - 40f) {
             startWave(waves[wavesCleared]);
         }
@@ -938,11 +1060,23 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         monsters.add(monster);
     }
 
+    /** Wave gehaald: de host zegt het tegen iedereen, elke computer beloont zijn eigen speler(s). */
     private void rewardWaveClear() {
+        if (session != null) {
+            session.net.send("WC");
+        }
+        rewardOwnPlayers();
+    }
+
+    /** Wie dood is komt terug bij een speler die nog leeft; wie leeft krijgt wat leven terug. */
+    private void rewardOwnPlayers() {
         for (int i = 0; i < players.length; i++) {
             Player player = players[i];
-            Player partner = players[1 - i];
-            if (player.getHealth() <= 0 && partner.getHealth() > 0) {
+            if (player.isRemote()) {
+                continue;
+            }
+            Player partner = nearestOtherLivingPlayer(player);
+            if (player.getHealth() <= 0 && partner != null) {
                 float reviveX = partner.getX();
                 player.revive(reviveX, groundAt(reviveX), REVIVE_HEALTH);
                 lastSafeX[i] = reviveX;
@@ -982,6 +1116,9 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
 
     private void handlePlayerAttacks() {
         for (Player player : players) {
+            if (player.isRemote()) {
+                continue;   // die computer controleert zijn eigen treffers en stuurt ze naar de host
+            }
             for (Monster monster : monsters) {
                 if (!monster.isAlive()) {
                     continue;
@@ -1021,13 +1158,24 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
 
     private void hitMonster(Player attacker, Monster monster, int damage, float direction, boolean guardBreak,
                             float stunTime) {
+        if (!simulatesWorld()) {
+            // niet de host: de host past de schade toe (en laat de cijfers aan iedereen zien)
+            Integer id = monsterIds.get(monster);
+            if (id != null) {
+                session.net.send("MH " + id + " " + damage + " " + direction + " " + (guardBreak ? 1 : 0)
+                        + " " + stunTime);
+            }
+            return;
+        }
         int health = monster.getHealth();
         int dealt = monster.takeDamage(damage, direction, guardBreak);
         if (dealt > 0) {
-            Rewards.Stats stats = rewards.stats[attacker == player1 ? 0 : 1];
-            stats.damageDealt += Math.min(dealt, health);
-            if (!monster.isAlive()) {
-                stats.kills++;
+            if (attacker != null) {
+                Rewards.Stats stats = rewards.stats[slotOf(attacker) - 1];
+                stats.damageDealt += Math.min(dealt, health);
+                if (!monster.isAlive()) {
+                    stats.kills++;
+                }
             }
             addFloatingText(String.valueOf(dealt), "amber-200", monster.getX(), monster.getTopY());
             if (stunTime > 0f) {
@@ -1050,11 +1198,15 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         if (target == null) {
             return;
         }
-        barrageOwner = caster == player1 ? 0 : 1;
+        barrageOwner = caster;
+        barrageDealsDamage = true;
         barrageX = target.getX();
         barrageY = target.isFlying() ? target.getSpriteY() : target.getSpriteY() + 10f;
         barrageTime = 0f;
         barrageHit = false;
+        if (session != null) {
+            session.net.send("B " + barrageX + " " + barrageY);   // de anderen zien hem ook
+        }
     }
 
     private void updateBarrage(float delta) {
@@ -1065,9 +1217,9 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         if (!barrageHit && barrageTime >= 4 * BARRAGE_FRAME_TIME) {
             barrageHit = true;
             for (Monster monster : new ArrayList<>(monsters)) {
-                if (monster.isAlive() && Math.abs(monster.getX() - barrageX) <= BARRAGE_RADIUS
+                if (barrageDealsDamage && monster.isAlive() && Math.abs(monster.getX() - barrageX) <= BARRAGE_RADIUS
                         && Math.abs(monster.getBodyY() - barrageY) <= 120f) {
-                    hitMonster(players[barrageOwner], monster, BARRAGE_DAMAGE, 0f, false, 0f);
+                    hitMonster(barrageOwner, monster, BARRAGE_DAMAGE, 0f, false, 0f);
                 }
             }
         }
@@ -1082,10 +1234,16 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         bannerText = text;
         bannerSubText = subText;
         bannerTime = 2.8f;
+        if (session != null && simulatesWorld() && levelTime > 0f) {
+            session.net.send("BN " + text + "\t" + subText);   // de host vertelt het aan iedereen
+        }
     }
 
     private void addFloatingText(String text, String color, float x, float y) {
         floatingTexts.add(new FloatingText(text, color, x + MathUtils.random(-12f, 12f), y));
+        if (session != null && simulatesWorld()) {
+            session.net.send("FT " + color + " " + x + " " + y + " " + text);
+        }
     }
 
     private void updateFloatingTexts(float delta) {
@@ -1269,8 +1427,9 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         }
         drawFlames();
         rewards.drawCoins(levelTime);
-        drawPlayer(player1);
-        drawPlayer(player2);
+        for (Player player : players) {
+            drawPlayer(player);
+        }
         for (FloatingText text : floatingTexts) {
             textColor.set(GameApp.getColor(text.color));
             textColor.a = 1f - text.time / 0.9f;
@@ -1306,25 +1465,29 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
 
     private void drawHud() {
         float left = cameraX - getWorldWidth() / 2f;
-        float right = left + getWorldWidth();
         float top = getWorldHeight();
         float barY = top - HEALTH_BAR_MARGIN - HEALTH_BAR_HEIGHT;
-        float p1BarX = left + HEALTH_BAR_MARGIN;
-        float p2BarX = right - HEALTH_BAR_MARGIN - HEALTH_BAR_WIDTH;
+        int count = players.length;
+        float barWidth = count <= 2 ? HEALTH_BAR_WIDTH : 250f;
         float progressX = cameraX - 200f;
         float progressY = top - 88f;
+        String[] names = playerNames();
 
-        Monster boss = findEngagedBeast(left, right);
+        Monster boss = findEngagedBeast(left, left + getWorldWidth());
 
         GameApp.enableTransparency();
         GameApp.startShapeRenderingFilled();
-        drawDungeonBar(p1BarX, barY, HEALTH_BAR_WIDTH, HEALTH_BAR_HEIGHT,
-                (float) player1.getHealth() / player1.getMaxHealth(), KNIGHT_HEALTH);
-        drawDungeonBar(p2BarX, barY, HEALTH_BAR_WIDTH, HEALTH_BAR_HEIGHT,
-                (float) player2.getHealth() / player2.getMaxHealth(), ARCHER_HEALTH);
-        // block van de ridder: geel = klaar of bezig, grijs = aan het opladen
-        drawBar(p1BarX, barY - 40f, 150f, 8f, player1.getBlockMeter(),
-                player1.isBlockReady() ? "amber-400" : "slate-400");
+        for (int i = 0; i < count; i++) {
+            Player player = players[i];
+            float barX = healthBarX(i, left, barWidth);
+            drawDungeonBar(barX, barY, barWidth, HEALTH_BAR_HEIGHT,
+                    (float) player.getHealth() / player.getMaxHealth(), SLOT_HEALTH[slots[i] - 1]);
+            if (hasBlock(player)) {
+                // block: geel = klaar of bezig, grijs = aan het opladen
+                drawBar(barX, barY - 40f, 150f, 8f, player.getBlockMeter(),
+                        player.isBlockReady() ? "amber-400" : "slate-400");
+            }
+        }
         for (Monster monster : monsters) {
             if (monster.isAlive() && monster.isEngaged() && !monster.isBoss()) {
                 drawBar(monster.getX() - 35f, monster.getTopY(), 70f, 8f,
@@ -1335,8 +1498,9 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
             drawDungeonBar(cameraX - 250f, top - 150f, 500f, 18f,
                     (float) boss.getHealth() / boss.getMaxHealth(), BOSS_HEALTH);
         }
-        drawHealHoldBar(player1);
-        drawHealHoldBar(player2);
+        for (Player player : players) {
+            drawHealHoldBar(player);
+        }
         GameApp.drawRect(progressX, progressY, 400f, 4f, "slate-600");
         float gateMarker = progressX + 400f * gateX / levelWidth;
         GameApp.drawRect(gateMarker - 4f, progressY - 6f, 8f, 16f, isGateOpen() ? "green-400" : "amber-400");
@@ -1344,8 +1508,10 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
             float waveMarker = progressX + 400f * wave.centerX / levelWidth;
             GameApp.drawRect(waveMarker - 2f, progressY - 3f, 4f, 10f, "red-400");
         }
-        GameApp.drawCircle(progressX + 400f * player1.getX() / levelWidth, progressY + 2f, 6f, "green-400");
-        GameApp.drawCircle(progressX + 400f * player2.getX() / levelWidth, progressY + 2f, 6f, "sky-400");
+        for (int i = 0; i < count; i++) {
+            GameApp.drawCircle(progressX + 400f * players[i].getX() / levelWidth, progressY + 2f, 6f,
+                    SLOT_COLOR[slots[i] - 1]);
+        }
         float fade = Math.max(0f, 1f - levelTime / 0.8f);
         if (completeTime >= 0f) {
             fade = 0f;
@@ -1357,34 +1523,45 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         GameApp.endShapeRendering();
 
         GameApp.startSpriteRendering();
-        GameApp.drawText("lvlSmall", "KNIGHT  " + player1.getHealth() + " / " + player1.getMaxHealth()
-                + (player1.getHealth() <= 0 ? "   (revives after the wave)" : ""), p1BarX, barY - 14f, "white");
-        GameApp.drawText("lvlSmall", "ARCHER  " + player2.getHealth() + " / " + player2.getMaxHealth()
-                + (player2.getHealth() <= 0 ? "   (revives after the wave)" : ""), p2BarX, barY - 14f, "white");
+        for (int i = 0; i < count; i++) {
+            Player player = players[i];
+            float barX = healthBarX(i, left, barWidth);
+            // zonder block-balk schuiven munten en potions wat omhoog
+            float infoY = hasBlock(player) ? barY - 72f : barY - 58f;
+            GameApp.drawText("lvlSmall", names[i] + "  " + player.getHealth() + " / " + player.getMaxHealth()
+                    + (player.getHealth() <= 0 ? "   (revives after the wave)" : ""), barX, barY - 14f, "white");
+            if (hasBlock(player)) {
+                GameApp.drawText("lvlSmall", "BLOCK", barX + 160f, barY - 41f, "slate-300");
+            }
+            GameApp.drawSpritesheetFrame("coin", 0, 0, barX, infoY, 24f, 24f);
+            GameApp.drawText("lvlSmall", "x " + rewards.stats[slots[i] - 1].coins, barX + 32f, infoY + 4f, "amber-200");
+            // potion-logo met het aantal potions, onder de coins
+            Player.drawPotionIcon(barX + 12f, infoY - 18f, 26f);
+            GameApp.drawText("lvlSmall", "x " + player.getPotions(), barX + 32f, infoY - 26f, "white");
+        }
         GameApp.drawTextCentered("lvlSmall", objectiveText(), cameraX, top - 40f, "amber-200");
-        GameApp.drawText("lvlSmall", "BLOCK", p1BarX + 160f, barY - 41f, "slate-300");
-        GameApp.drawSpritesheetFrame("coin", 0, 0, p1BarX, barY - 72f, 24f, 24f);
-        GameApp.drawText("lvlSmall", "x " + rewards.stats[0].coins, p1BarX + 32f, barY - 68f, "amber-200");
-        GameApp.drawSpritesheetFrame("coin", 0, 0, p2BarX, barY - 58f, 24f, 24f);
-        GameApp.drawText("lvlSmall", "x " + rewards.stats[1].coins, p2BarX + 32f, barY - 54f, "amber-200");
-        // potion-logo met het aantal potions, onder de coins
-        Player.drawPotionIcon(p1BarX + 12f, barY - 90f, 26f);
-        GameApp.drawText("lvlSmall", "x " + player1.getPotions(), p1BarX + 32f, barY - 98f, "white");
-        Player.drawPotionIcon(p2BarX + 12f, barY - 76f, 26f);
-        GameApp.drawText("lvlSmall", "x " + player2.getPotions(), p2BarX + 32f, barY - 84f, "white");
         GameApp.drawTextCentered("lvlSmall", "GATE", gateMarker, progressY + 22f, "white");
         if (boss != null) {
             GameApp.drawTextCentered("lvlSmall", boss.getName().toUpperCase(), cameraX, top - 118f, "purple-200");
         }
+        if (networkMessageTime > 0f) {
+            GameApp.drawTextCentered("lvlSmall", networkMessage, cameraX, top - 178f, "red-300");
+        }
         if (levelTime < 12f) {
             textColor.set(Color.WHITE);
             textColor.a = Math.min(1f, (12f - levelTime) / 2f);
-            GameApp.drawText("lvlSmall",
-                    "P1 KNIGHT: A/D move  W jump  SPACE attack  B heavy  C/V abilities  S block  L-SHIFT dash  Q heal",
-                    left + 20f, 52f, textColor);
-            GameApp.drawText("lvlSmall",
-                    "P2 ARCHER: ARROWS move/jump  NUM1 shoot  NUM2 heavy  NUM3/NUM6 abilities  NUM-ENTER dash  NUM-. heal",
-                    left + 20f, 26f, textColor);
+            if (session != null) {
+                GameApp.drawText("lvlSmall", "ONLINE - you are " + names[indexOf(localPlayer)]
+                                + ":  A/D move  W jump  SPACE/mouse attack  B heavy  C/V abilities  S block  L-SHIFT dash  Q heal",
+                        left + 20f, 26f, textColor);
+            } else {
+                GameApp.drawText("lvlSmall", "P1 " + names[0]
+                                + ": A/D move  W jump  SPACE attack  B heavy  C/V abilities  S block  L-SHIFT dash  Q heal",
+                        left + 20f, 52f, textColor);
+                GameApp.drawText("lvlSmall", "P2 " + names[1]
+                                + ": ARROWS move/jump  NUM1 attack  NUM2 heavy  NUM3/NUM6 abilities  DOWN block  NUM-ENTER dash  NUM-. heal",
+                        left + 20f, 26f, textColor);
+            }
             GameApp.drawText("lvlSmall", "Block or dash right when an enemy shows ! - it gets stunned and takes double damage.",
                     left + 20f, 78f, textColor);
         }
@@ -1399,6 +1576,19 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         }
         GameApp.endSpriteRendering();
         GameApp.disableTransparency();
+    }
+
+    /** Levensbalken over de bovenkant verdeeld: de eerste links, de laatste rechts. */
+    private float healthBarX(int index, float viewLeft, float barWidth) {
+        if (players.length <= 1) {
+            return viewLeft + HEALTH_BAR_MARGIN;
+        }
+        float room = getWorldWidth() - 2f * HEALTH_BAR_MARGIN - barWidth;
+        return viewLeft + HEALTH_BAR_MARGIN + room * index / (players.length - 1);
+    }
+
+    private static boolean hasBlock(Player player) {
+        return "knight".equals(player.getCharacterType());
     }
 
     /** Groene balk boven de speler die volloopt zolang je de heal-toets ingedrukt houdt. */
@@ -1461,7 +1651,8 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         }
         if (activeWave != null) {
             return "WAVE " + (wavesCleared + 1) + " / " + waves.length
-                    + "   -   enemies left: " + activeWave.remaining();
+                    + "   -   enemies left: "
+                    + (networkRemaining >= 0 && !simulatesWorld() ? networkRemaining : activeWave.remaining());
         }
         if (isGateOpen()) {
             return "The gate is open - walk through it!";
@@ -1473,5 +1664,419 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
             return "Defeat the guardian to open the gate";
         }
         return "Fight your way to the gate   (waves cleared: " + wavesCleared + " / " + waves.length + ")";
+    }
+
+    // ---------------- spelers ----------------
+
+    /** Offline: twee spelers op één toetsenbord. Online: één speler per spelernummer uit de lobby. */
+    private void buildPlayers() {
+        localPlayer = null;
+        if (session == null) {
+            players = new Player[]{
+                    YourGameScreen.createPlayer(localCharacters[0], 200f, true),
+                    YourGameScreen.createPlayer(localCharacters[1], 330f, false)};
+            slots = new int[]{1, 2};
+        } else {
+            List<Player> list = new ArrayList<>();
+            List<Integer> numbers = new ArrayList<>();
+            for (int slot = 1; slot <= OnlineSession.MAX_PLAYERS; slot++) {
+                CharacterCatalog.Entry entry = CharacterCatalog.get(session.roster[slot - 1]);
+                if (!entry.isAvailable()) {
+                    continue;   // dit spelernummer doet niet mee
+                }
+                // online speelt iedereen met de toetsen van speler 1 (WASD...)
+                Player player = YourGameScreen.createPlayer(entry.type(), spawnXForSlot(slot), true);
+                if (slot == session.mySlot) {
+                    localPlayer = player;
+                } else {
+                    player.setRemoteControl(remoteControlFor(slot));
+                }
+                list.add(player);
+                numbers.add(slot);
+            }
+            players = list.toArray(new Player[0]);
+            slots = numbers.stream().mapToInt(Integer::intValue).toArray();
+        }
+        lastSafeX = new float[players.length];
+        lastHealth = new int[players.length];
+        down = new boolean[players.length];
+    }
+
+    private float spawnX(int index) {
+        return session == null ? (index == 0 ? 200f : 330f) : spawnXForSlot(slots[index]);
+    }
+
+    private static float spawnXForSlot(int slot) {
+        return 200f + (slot - 1) * 110f;
+    }
+
+    private int indexOf(Player player) {
+        for (int i = 0; i < players.length; i++) {
+            if (players[i] == player) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** Spelernummer (1..4) van een speler. */
+    private int slotOf(Player player) {
+        int index = indexOf(player);
+        return index >= 0 ? slots[index] : 1;
+    }
+
+    private Player playerBySlot(int slot) {
+        for (int i = 0; i < players.length; i++) {
+            if (slots[i] == slot) {
+                return players[i];
+            }
+        }
+        return null;
+    }
+
+    /** Wat er boven de levensbalk en in de uitslag staat. */
+    private String[] playerNames() {
+        String[] names = new String[players.length];
+        for (int i = 0; i < players.length; i++) {
+            String type = players[i].getCharacterType().toUpperCase();
+            names[i] = session == null ? type : "P" + slots[i] + " " + type;
+        }
+        return names;
+    }
+
+    private String[] resultColors() {
+        String[] colors = new String[players.length];
+        for (int i = 0; i < players.length; i++) {
+            colors[i] = SLOT_RESULT_COLOR[slots[i] - 1];
+        }
+        return colors;
+    }
+
+    // ---------------- multiplayer ----------------
+
+    /** Spelernummer van de host: de laagste speler die nog meedoet. */
+    private int hostSlot() {
+        int lowest = 0;
+        for (int slot : slots) {
+            if (lowest == 0 || slot < lowest) {
+                lowest = slot;
+            }
+        }
+        return lowest;
+    }
+
+    /** Offline, of online de host: deze computer rekent de wereld uit. */
+    private boolean simulatesWorld() {
+        return session == null || hostSlot() == session.mySlot;
+    }
+
+    /** Schade, knockback en healing voor een speler op een andere computer gaan naar die computer. */
+    private Player.RemoteControl remoteControlFor(int target) {
+        return new Player.RemoteControl() {
+            @Override
+            public void sendDamage(int damage, Player.AttackType type, float direction) {
+                session.net.send("D " + target + " " + damage + " " + type.ordinal() + " " + direction);
+            }
+
+            @Override
+            public void sendKnockback(float direction, float force, float stunTime) {
+                session.net.send("K " + target + " " + direction + " " + force + " " + stunTime);
+            }
+
+            @Override
+            public void sendHeal(int amount) {
+                session.net.send("H " + target + " " + amount);
+            }
+        };
+    }
+
+    /** @return true als het scherm gewisseld is (de host ging naar het volgende level) */
+    private boolean processNetwork() {
+        NetClient net = session.net;
+        String line;
+        while ((line = net.poll()) != null) {
+            try {
+                if (line.startsWith("@")) {
+                    int space = line.indexOf(' ');
+                    int from = Integer.parseInt(line.substring(1, space));
+                    if (handlePlayerMessage(from, line.substring(space + 1))) {
+                        return true;
+                    }
+                } else if (line.startsWith("LEAVE ")) {
+                    removePlayer(Integer.parseInt(line.substring(6).trim()));
+                }
+            } catch (RuntimeException e) {
+                Gdx.app.log("Multiplayer", "Kapot bericht genegeerd: " + line);
+            }
+        }
+        if (net.getStatus() == NetClient.Status.FAILED) {
+            networkMessage = "Connection to the server lost: " + net.getError();
+            networkMessageTime = 1f;
+        }
+        boolean host = simulatesWorld();
+        if (host && !wasHost) {
+            takeOverWorld();
+        }
+        wasHost = host;
+        return false;
+    }
+
+    /** Bericht van een andere speler ("@<van> " is er al af). */
+    private boolean handlePlayerMessage(int from, String body) {
+        String[] parts = body.split(" ");
+        boolean host = simulatesWorld();
+        switch (parts[0]) {
+            case "S" -> {
+                Player sender = playerBySlot(from);
+                if (sender != null && sender.isRemote()) {
+                    sender.applyNetworkState(parts, 1);
+                }
+            }
+            case "W" -> {
+                if (!host && from == hostSlot()) {
+                    applyWorld(parts);
+                }
+            }
+            case "D" -> {
+                if (Integer.parseInt(parts[1]) == session.mySlot && localPlayer != null) {
+                    localPlayer.takeDamage(Integer.parseInt(parts[2]),
+                            Player.AttackType.values()[Integer.parseInt(parts[3])], Float.parseFloat(parts[4]));
+                }
+            }
+            case "K" -> {
+                if (Integer.parseInt(parts[1]) == session.mySlot && localPlayer != null) {
+                    localPlayer.applyKnockback(Float.parseFloat(parts[2]), Float.parseFloat(parts[3]),
+                            Float.parseFloat(parts[4]));
+                }
+            }
+            case "H" -> {
+                if (Integer.parseInt(parts[1]) == session.mySlot && localPlayer != null) {
+                    localPlayer.receiveHeal(Integer.parseInt(parts[2]));
+                }
+            }
+            case "MH" -> {
+                // een andere speler raakte een vijand: de host past het toe
+                Monster monster = monstersById.get(Integer.parseInt(parts[1]));
+                if (host && monster != null && monster.isAlive()) {
+                    hitMonster(playerBySlot(from), monster, Integer.parseInt(parts[2]), Float.parseFloat(parts[3]),
+                            parts[4].equals("1"), Float.parseFloat(parts[5]));
+                }
+            }
+            case "B" -> {
+                barrageX = Float.parseFloat(parts[1]);
+                barrageY = Float.parseFloat(parts[2]);
+                barrageTime = 0f;
+                barrageHit = false;
+                barrageDealsDamage = false;   // de eigenaar stuurt de treffers zelf
+            }
+            case "BN" -> {
+                String text = body.substring(3);
+                int tab = text.indexOf('\t');
+                bannerText = tab >= 0 ? text.substring(0, tab) : text;
+                bannerSubText = tab >= 0 ? text.substring(tab + 1) : "";
+                bannerTime = 2.8f;
+            }
+            case "FT" -> {
+                String text = String.join(" ", java.util.Arrays.copyOfRange(parts, 4, parts.length));
+                floatingTexts.add(new FloatingText(text, parts[1],
+                        Float.parseFloat(parts[2]) + MathUtils.random(-12f, 12f), Float.parseFloat(parts[3])));
+            }
+            case "WC" -> rewardOwnPlayers();
+            case "AR" -> pullIntoArena(Float.parseFloat(parts[1]), Float.parseFloat(parts[2]),
+                    Float.parseFloat(parts[3]));
+            case "GO" -> {
+                GameApp.switchScreen(body.substring(3));   // de host gaat naar het volgende level
+                return true;
+            }
+            default -> { }
+        }
+        return false;
+    }
+
+    private void sendNetwork(float delta) {
+        playerSendTimer += delta;
+        if (localPlayer != null && playerSendTimer >= PLAYER_SEND_INTERVAL) {
+            playerSendTimer = 0f;
+            StringBuilder sb = new StringBuilder("S ");
+            localPlayer.writeNetworkState(sb);
+            session.net.send(sb.toString());
+        }
+        if (simulatesWorld()) {
+            worldSendTimer += delta;
+            if (worldSendTimer >= WORLD_SEND_INTERVAL) {
+                worldSendTimer = 0f;
+                session.net.send(writeWorld());
+            }
+        }
+    }
+
+    private int monsterId(Monster monster) {
+        Integer id = monsterIds.get(monster);
+        if (id == null) {
+            id = nextMonsterId++;
+            monsterIds.put(monster, id);
+            monstersById.put(id, monster);
+        }
+        return id;
+    }
+
+    /** Alles van de wereld wat de andere spelers moeten zien, als één regel tekst. */
+    private String writeWorld() {
+        StringBuilder sb = new StringBuilder("W ");
+        int waveIndex = activeWave == null ? -1 : java.util.Arrays.asList(waves).indexOf(activeWave);
+        sb.append(data.number).append(' ').append(gateOpenTime).append(' ').append(completeTime)
+                .append(' ').append(waveIndex).append(' ').append(wavesCleared)
+                .append(' ').append(activeWave == null ? 0 : activeWave.spawned)
+                .append(' ').append(activeWave == null ? -1 : activeWave.remaining())
+                .append(' ').append(arenaBoss == null ? -1 : monsterId(arenaBoss))
+                .append(' ').append(arenaLeft).append(' ').append(arenaRight);
+        rewards.writeNetworkState(sb);
+        sb.append(' ').append(monsters.size());
+        for (Monster monster : monsters) {
+            sb.append(' ').append(monsterId(monster)).append(' ').append(monster.getKind().ordinal())
+                    .append(' ').append(monster.getNetworkRole())
+                    .append(' ').append(monster.getAreaLeft()).append(' ').append(monster.getAreaRight()).append(' ');
+            monster.writeDungeonNetworkState(sb);
+        }
+        // vijanden die er niet meer zijn vergeten
+        monsterIds.keySet().removeIf(monster -> !monsters.contains(monster));
+        monstersById.values().removeIf(monster -> !monsters.contains(monster));
+        sb.append(' ').append(enemyArrows.size());
+        for (Monster.Projectile arrow : enemyArrows) {
+            sb.append(' ').append(arrow.getX()).append(' ').append(arrow.getY()).append(' ').append(arrow.getVelocityX());
+        }
+        List<Integer> opened = new ArrayList<>();
+        for (int i = 0; i < decor.size(); i++) {
+            if (decor.get(i).opened) {
+                opened.add(i);
+            }
+        }
+        sb.append(' ').append(opened.size());
+        for (int index : opened) {
+            sb.append(' ').append(index);
+        }
+        return sb.toString();
+    }
+
+    /** Tegenhanger van writeWorld (bij de spelers die niet de host zijn). */
+    private void applyWorld(String[] parts) {
+        int i = 1;
+        if (Integer.parseInt(parts[i++]) != data.number) {
+            return;   // nog van het vorige level
+        }
+        float gate = Float.parseFloat(parts[i++]);
+        if (gateOpenTime < 0f && gate >= 0f) {
+            Sfx.GATE.play();
+        }
+        gateOpenTime = gate;
+        float complete = Float.parseFloat(parts[i++]);
+        if (completeTime < 0f || complete < 0f) {
+            completeTime = complete;   // daarna loopt hij hier zelf verder
+        }
+        int waveIndex = Integer.parseInt(parts[i++]);
+        activeWave = waveIndex >= 0 && waveIndex < waves.length ? waves[waveIndex] : null;
+        wavesCleared = Integer.parseInt(parts[i++]);
+        networkSpawned = Integer.parseInt(parts[i++]);
+        networkRemaining = Integer.parseInt(parts[i++]);
+        int arenaId = Integer.parseInt(parts[i++]);
+        arenaLeft = Float.parseFloat(parts[i++]);
+        arenaRight = Float.parseFloat(parts[i++]);
+        i = rewards.applyNetworkState(parts, i);
+
+        Set<Monster> seen = new HashSet<>();
+        int monsterCount = Integer.parseInt(parts[i++]);
+        for (int m = 0; m < monsterCount; m++) {
+            int id = Integer.parseInt(parts[i++]);
+            Monster.Kind kind = Monster.Kind.values()[Integer.parseInt(parts[i++])];
+            int role = Integer.parseInt(parts[i++]);
+            float areaLeft = Float.parseFloat(parts[i++]);
+            float areaRight = Float.parseFloat(parts[i++]);
+            Monster monster = monstersById.get(id);
+            if (monster == null) {
+                monster = Monster.networkCopy(kind, role, 0f, 0f, areaLeft, areaRight);
+                monstersById.put(id, monster);
+                monsterIds.put(monster, id);
+                monsters.add(monster);
+            }
+            i = monster.applyDungeonNetworkState(parts, i);
+            seen.add(monster);
+        }
+        monsters.removeIf(monster -> !seen.contains(monster));
+        monsterIds.keySet().removeIf(monster -> !seen.contains(monster));
+        monstersById.values().removeIf(monster -> !seen.contains(monster));
+        arenaBoss = arenaId >= 0 ? monstersById.get(arenaId) : null;
+
+        enemyArrows.clear();
+        int arrowCount = Integer.parseInt(parts[i++]);
+        for (int a = 0; a < arrowCount; a++) {
+            enemyArrows.add(Monster.visualProjectile(Float.parseFloat(parts[i++]), Float.parseFloat(parts[i++]),
+                    Float.parseFloat(parts[i++])));
+        }
+        int openedCount = Integer.parseInt(parts[i++]);
+        for (int c = 0; c < openedCount; c++) {
+            int index = Integer.parseInt(parts[i++]);
+            if (index >= 0 && index < decor.size()) {
+                decor.get(index).opened = true;
+            }
+        }
+    }
+
+    /** Een speler is weg: niet meer tekenen. Was hij de host, dan neemt de volgende het over. */
+    private void removePlayer(int slot) {
+        int index = -1;
+        for (int i = 0; i < slots.length; i++) {
+            if (slots[i] == slot) {
+                index = i;
+            }
+        }
+        if (index < 0 || slot == session.mySlot) {
+            return;
+        }
+        int count = players.length - 1;
+        Player[] newPlayers = new Player[count];
+        int[] newSlots = new int[count];
+        float[] newSafeX = new float[count];
+        int[] newHealth = new int[count];
+        boolean[] newDown = new boolean[count];
+        for (int i = 0, j = 0; i < players.length; i++) {
+            if (i != index) {
+                newPlayers[j] = players[i];
+                newSlots[j] = slots[i];
+                newSafeX[j] = lastSafeX[i];
+                newHealth[j] = lastHealth[i];
+                newDown[j] = down[i];
+                j++;
+            }
+        }
+        players = newPlayers;
+        slots = newSlots;
+        lastSafeX = newSafeX;
+        lastHealth = newHealth;
+        down = newDown;
+        networkMessage = "P" + slot + " left the game";
+        networkMessageTime = 5f;
+    }
+
+    /** De host is weg en deze computer is nu de host: de kopieën worden echte vijanden. */
+    private void takeOverWorld() {
+        for (Monster monster : monsters) {
+            monster.becomeSimulated();
+        }
+        if (activeWave != null) {
+            activeWave.spawned = Math.min(networkSpawned, activeWave.spawns.length);
+            activeWave.members.clear();
+            for (Monster monster : monsters) {
+                if (!monster.isStationed() && monster.isAlive()) {
+                    activeWave.members.add(monster);
+                }
+            }
+            activeWave.spawnTimer = SPAWN_INTERVAL;
+        }
+        networkRemaining = -1;
+        for (int i = 0; i < players.length; i++) {
+            lastHealth[i] = players[i].getHealth();
+        }
+        networkMessage = "The host left - you are now the host";
+        networkMessageTime = 5f;
     }
 }

@@ -28,29 +28,42 @@ Berichten van de server: `WELCOME <slot>`, `JOIN <slot>`, `LEAVE <slot>`,
 `START 1:0 2:1 ...` (slot:karakter), `BENCHED`, `FULL`.
 Berichten naar de server: `PICK <karakter>`, `UNPICK`, `START`, `PING`, en alles wat het spel stuurt.
 
-**Het model: elke computer bestuurt zijn eigen speler.**
+**Het model: elke computer bestuurt zijn eigen speler, de host de wereld.**
+
+Online speel je **dezelfde dungeon als offline**: level 1 t/m 4 met waves, bewakers, kisten,
+munten en de poort. Na de uitslag van een level drukt de host op ENTER en gaat iedereen mee.
 
 - Online speelt iedereen met de toetsen van speler 1
   (A/D lopen, W springen, SPATIE of muis aanvallen, B heavy, C/V abilities, Q heal, S block).
-  Je eigen speler beweegt dus meteen, zonder vertraging.
+  Je eigen speler beweegt dus meteen, zonder vertraging. Kuilen en de rand van het beeld
+  regelt ook je eigen computer.
 - 30 keer per seconde stuurt je game de toestand van jouw speler (`S ...`):
   positie, kijkrichting, animatie, health, block, stun, heal-effect en pijlen.
   De andere games tekenen daarmee jouw speler.
-- **De host rekent de vijanden uit** en stuurt ze 20 keer per seconde naar de anderen
-  (`E ...`). Gaat de host weg, dan neemt de speler met het volgende laagste nummer het over.
-- Raak jij een skeleton terwijl je geen host bent, dan stuurt je game de treffer naar de
-  host (`SH <skeleton> <schade> ...`). De host past de schade toe.
-- Raakt een skeleton een andere speler, dan stuurt de host de schade naar die speler
+- **De host rekent de wereld uit**: vijanden, waves, bewakers en hun arena, kisten, munten,
+  de cijfers per speler en de poort. 20 keer per seconde stuurt hij alles in één regel naar
+  de anderen (`W ...`); die tekenen het alleen. Teksten in beeld gaan mee als `BN` (banner)
+  en `FT` (zwevende tekst).
+- Raak jij een vijand terwijl je geen host bent, dan stuurt je game de treffer naar de
+  host (`MH <vijand> <schade> ...`). De host past de schade toe.
+- Raakt een vijand een andere speler, dan stuurt de host de schade naar die speler
   (`D <speler> <schade> <soort> <richting>`, knockback `K <speler> ...`). Over je eigen
   health beslist altijd je eigen computer.
+- Wave gehaald (`WC`): elke computer geneest zijn eigen speler, of laat hem herleven bij
+  een speler die nog leeft. Gaat een arena dicht (`AR`), dan komen alle spelers binnen.
 - Healen (Q) geneest de dichtstbijzijnde andere speler die nog leeft (`H <speler> <hoeveel>`).
   Een pijlenregen gaat als `B ...` mee, zodat de anderen hem ook zien.
+- Gaat de host weg, dan wordt de speler met het volgende laagste nummer host en rekent
+  hij vanaf daar verder met de vijanden zoals ze op dat moment waren.
 
 **Beperkingen:** valsspelen is niet tegengehouden (elke game vertrouwt de andere).
-Het pauzemenu pauzeert alleen jouw eigen speler; pauzeert de host, dan staan de
-skeletons ook stil. Na game over of "Restart" in het pauzemenu ga je terug naar het
-karakterscherm in een nieuwe lobby. Offline (START in het menu) blijft het twee spelers
-op één toetsenbord: knight met WASD, archer met de pijltjes.
+Het pauzemenu zet online alleen jouw eigen speler stil; de wereld loopt door. Na game over
+of "Restart" in het pauzemenu ga je terug naar het karakterscherm in een nieuwe lobby.
+Geluiden van vijanden hoor je alleen bij de host.
+
+**Offline** (START in het menu) blijft het twee spelers op één toetsenbord. Eerst kiezen
+ze op het karakterscherm wie welk karakter speelt: speler 1 met WASD + SPATIE, speler 2 met
+de pijltjes + NUM-1. Ook hier kan een karakter maar door één speler gekozen worden.
 
 ### Karakters toevoegen
 
@@ -76,8 +89,10 @@ Een nieuw karakter toevoegen:
 | `src/main/java/nl/saxion/game/network/NetClient.java` | verbinding van de game met de server |
 | `src/main/java/nl/saxion/game/network/OnlineLobbyScreen.java` | het karakterscherm na "ONLINE" in het menu |
 | `src/main/java/nl/saxion/game/yourgamename/CharacterCatalog.java` | **de 9 karakters op het karakterscherm** |
-| `src/main/java/nl/saxion/game/yourgamename/YourGameScreen.java` | het spel; versturen en verwerken van de berichten |
-| `Player.java`, `Monster.java` | `writeNetworkState` / `applyNetworkState` |
+| `src/main/java/nl/saxion/game/DugeonDoul/DungeonLevelScreen.java` | de dungeon (alle levels); online: versturen en verwerken van de berichten |
+| `src/main/java/nl/saxion/game/network/OnlineSession.java` | het lopende online potje (verbinding, spelers), van level tot level |
+| `src/main/java/nl/saxion/game/DugeonDoul/KarakterScreen.java` | het karakterscherm offline (START in het menu) |
+| `Player.java`, `Monster.java`, `Rewards.java` | `writeNetworkState` / `applyNetworkState` (en `...DungeonNetworkState`) |
 
 ## Online spelen
 

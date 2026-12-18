@@ -6,6 +6,7 @@ import nl.saxion.game.yourgamename.MenuDrop;
 import nl.saxion.game.yourgamename.MenuDust;
 import nl.saxion.game.yourgamename.StoneMenuStyle;
 import nl.saxion.game.yourgamename.YourGameScreen;
+import nl.saxion.game.network.OnlineSession;
 import nl.saxion.gameapp.GameApp;
 import nl.saxion.gameapp.screens.ScalableGameScreen;
 
@@ -38,6 +39,7 @@ public class MainMenuScreen extends ScalableGameScreen {
 
     @Override
     public void show() {
+        OnlineSession.end();   // terug in het menu: een online potje is voorbij
         GameApp.addTexture("Menu", "Textures/Menu.png");
         GameApp.addFont("menuTitle", "fonts/basic.ttf", 92, true);
         GameApp.addFont("menuButton", "fonts/basic.ttf", 36, true);
@@ -179,8 +181,8 @@ public class MainMenuScreen extends ScalableGameScreen {
 
         switch (activate) {
             case 0 -> {
-                // Play: start bij level 1 (de oude test-arena zit nog onder "YourGameScreen")
-                GameApp.switchScreen("Level1");
+                // Play: eerst kiezen spelers 1 en 2 hun karakter, daarna level 1
+                GameApp.switchScreen("Karakter");
                 return true;
             }
             case 1 -> {

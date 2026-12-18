@@ -778,6 +778,10 @@ public class Player {
         return facingLeft;
     }
 
+    public String getCharacterType() {
+        return characterType;
+    }
+
     public boolean isShieldBashing() {
         return "knight".equals(characterType)
                 && animator.isState(CharacterAnimator.State.ABILITY_2);

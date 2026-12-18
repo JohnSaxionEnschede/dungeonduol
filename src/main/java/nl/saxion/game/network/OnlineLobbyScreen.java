@@ -5,7 +5,7 @@ import com.badlogic.gdx.graphics.Color;
 import nl.saxion.game.yourgamename.CharacterCatalog;
 import nl.saxion.game.yourgamename.PlayerAssets;
 import nl.saxion.game.yourgamename.StoneMenuStyle;
-import nl.saxion.game.yourgamename.YourGameScreen;
+
 import nl.saxion.gameapp.GameApp;
 import nl.saxion.gameapp.screens.ScalableGameScreen;
 
@@ -53,6 +53,7 @@ public class OnlineLobbyScreen extends ScalableGameScreen {
 
     @Override
     public void show() {
+        OnlineSession.end();   // een vorig online potje is voorbij
         GameApp.addFont("lobbyTitle", "fonts/basic.ttf", 52, true);
         GameApp.addFont("lobbyText", "fonts/basic.ttf", 24, true);
         GameApp.addFont("lobbySmall", "fonts/basic.ttf", 18, true);
@@ -154,8 +155,9 @@ public class OnlineLobbyScreen extends ScalableGameScreen {
             roster[slotIndex(pair[0])] = Integer.parseInt(pair[1]);
         }
         startedGame = true;
-        GameApp.addScreen("OnlineGameScreen", new YourGameScreen(net, mySlot, roster));
-        GameApp.switchScreen("OnlineGameScreen");
+        // het spel: dezelfde dungeon als offline, vanaf level 1
+        OnlineSession.start(net, mySlot, roster);
+        GameApp.switchScreen("Level1");
     }
 
     // ---------------- invoer ----------------
