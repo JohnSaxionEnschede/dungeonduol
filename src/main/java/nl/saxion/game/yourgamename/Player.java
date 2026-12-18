@@ -354,6 +354,7 @@ public class Player {
 
 
         if (animator.isState(CharacterAnimator.State.DEATH)) {
+            healHoldTime = 0f;   // dood: heal-balk leeg, niet doorladen
             if (debugKeys && health > 0 && GameApp.isKeyJustPressed(respawnKey)) {
                 reset(terrain.groundHeight(spawnX, spawnX));
             } else {
@@ -445,18 +446,6 @@ public class Player {
         // knockback
         if (debugKeys && GameApp.isKeyJustPressed(Input.Keys.K)) {
             applyKnockback(1f, 400f, 0.5f);
-        }
-
-        public int getPotions() {
-            return potions;
-        }
-
-        public void addPotion() {          // voor de shop later
-            potions++;
-        }
-
-        public float getHealHoldProgress() {
-            return healHoldTime / HEAL_HOLD_TIME;   // 0 = leeg, 1 = vol
         }
 
         float moveX = 0f;
@@ -600,6 +589,30 @@ public class Player {
             healHoldTime = 0f;
             waitForHealRelease = true;
         }
+    }
+
+    public int getPotions() {
+        return potions;
+    }
+
+    public void addPotion() {          // voor de shop later
+        potions++;
+    }
+
+    public float getHealHoldProgress() {
+        return healHoldTime / HEAL_HOLD_TIME;   // 0 = leeg, 1 = vol
+    }
+
+    /**
+     * Tekent het potion-flesje (frame 0 van "healPotion") als icoon, gecentreerd op (centerX, centerY).
+     * Het flesje zit in dat frame klein linksboven, dus het hele frame wordt vergroot en verschoven.
+     * Alleen aanroepen tussen startSpriteRendering() en endSpriteRendering().
+     */
+    public static void drawPotionIcon(float centerX, float centerY, float size) {
+        float scale = size / 14f;                 // het flesje is ~14 px breed in het frame
+        float frameSize = 100f * scale;
+        GameApp.drawSpritesheetFrame("healPotion", 0, 0,
+                centerX - 45f * scale, centerY - 78f * scale, frameSize, frameSize);
     }
 
     public void receiveHeal(int amount) {

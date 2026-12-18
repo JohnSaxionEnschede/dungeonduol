@@ -1335,6 +1335,8 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
             drawDungeonBar(cameraX - 250f, top - 150f, 500f, 18f,
                     (float) boss.getHealth() / boss.getMaxHealth(), BOSS_HEALTH);
         }
+        drawHealHoldBar(player1);
+        drawHealHoldBar(player2);
         GameApp.drawRect(progressX, progressY, 400f, 4f, "slate-600");
         float gateMarker = progressX + 400f * gateX / levelWidth;
         GameApp.drawRect(gateMarker - 4f, progressY - 6f, 8f, 16f, isGateOpen() ? "green-400" : "amber-400");
@@ -1365,6 +1367,11 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         GameApp.drawText("lvlSmall", "x " + rewards.stats[0].coins, p1BarX + 32f, barY - 68f, "amber-200");
         GameApp.drawSpritesheetFrame("coin", 0, 0, p2BarX, barY - 58f, 24f, 24f);
         GameApp.drawText("lvlSmall", "x " + rewards.stats[1].coins, p2BarX + 32f, barY - 54f, "amber-200");
+        // potion-logo met het aantal potions, onder de coins
+        Player.drawPotionIcon(p1BarX + 12f, barY - 90f, 26f);
+        GameApp.drawText("lvlSmall", "x " + player1.getPotions(), p1BarX + 32f, barY - 98f, "white");
+        Player.drawPotionIcon(p2BarX + 12f, barY - 76f, 26f);
+        GameApp.drawText("lvlSmall", "x " + player2.getPotions(), p2BarX + 32f, barY - 84f, "white");
         GameApp.drawTextCentered("lvlSmall", "GATE", gateMarker, progressY + 22f, "white");
         if (boss != null) {
             GameApp.drawTextCentered("lvlSmall", boss.getName().toUpperCase(), cameraX, top - 118f, "purple-200");
@@ -1392,6 +1399,15 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         }
         GameApp.endSpriteRendering();
         GameApp.disableTransparency();
+    }
+
+    /** Groene balk boven de speler die volloopt zolang je de heal-toets ingedrukt houdt. */
+    private void drawHealHoldBar(Player player) {
+        float progress = player.getHealHoldProgress();
+        if (progress <= 0f) {
+            return;
+        }
+        drawBar(player.getX() - 40f, player.getSpriteY() + 110f, 80f, 10f, progress, "green-400");
     }
 
     private void drawBar(float x, float y, float width, float height, float fraction, String color) {

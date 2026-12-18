@@ -553,6 +553,8 @@ public class YourGameScreen extends ScalableGameScreen {
                     (skeletonBarWidth - 4f) * skeleton.getHealth() / skeleton.getMaxHealth(),
                     6f, "red-500");
         }
+        drawHealHoldBar(player1);
+        drawHealHoldBar(player2);
         GameApp.endShapeRendering();
 
         GameApp.startSpriteRendering();
@@ -560,6 +562,11 @@ public class YourGameScreen extends ScalableGameScreen {
                 player1BarX, barY - 8f, "white");
         GameApp.drawText("archerHudFont", "PLAYER 2  " + player2.getHealth() + " / " + player2.getMaxHealth(),
                 player2BarX, barY - 8f, "white");
+        // potion-logo met het aantal potions
+        Player.drawPotionIcon(player1BarX + 14f, barY - 50f, 32f);
+        GameApp.drawText("archerHudFont", "x " + player1.getPotions(), player1BarX + 36f, barY - 42f, "white");
+        Player.drawPotionIcon(player2BarX + 14f, barY - 50f, 32f);
+        GameApp.drawText("archerHudFont", "x " + player2.getPotions(), player2BarX + 36f, barY - 42f, "white");
         GameApp.endSpriteRendering();
     }
 
