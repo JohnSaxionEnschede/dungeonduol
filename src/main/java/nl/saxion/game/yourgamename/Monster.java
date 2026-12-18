@@ -1586,6 +1586,45 @@ public final class Monster {
         }
     }
 
+    // ---------------- multiplayer: de host stuurt de vijanden naar de andere speler ----------------
+
+    public void writeNetworkState(StringBuilder sb) {
+        Anim[] anims = networkAnims();
+        int index = 0;
+        for (int i = 0; i < anims.length; i++) {
+            if (anims[i] == animation) {
+                index = i;
+            }
+        }
+        sb.append(x).append(' ').append(health).append(' ').append(index).append(' ')
+                .append(animationTime).append(' ').append(facingLeft ? 1 : 0).append(' ')
+                .append(stunTimeLeft).append(' ').append(stunDuration).append(' ').append(corpseTime);
+    }
+
+    /** Leest 8 waarden vanaf parts[i]; geeft de index erna terug. */
+    public int applyNetworkState(String[] parts, int i) {
+        x = Float.parseFloat(parts[i++]);
+        health = Integer.parseInt(parts[i++]);
+        animation = networkAnims()[Integer.parseInt(parts[i++])];
+        animationTime = Float.parseFloat(parts[i++]);
+        facingLeft = parts[i++].equals("1");
+        stunTimeLeft = Float.parseFloat(parts[i++]);
+        stunDuration = Float.parseFloat(parts[i++]);
+        corpseTime = Float.parseFloat(parts[i++]);
+        spawnTime = SPAWN_FADE_TIME;    // hier loopt update() niet, dus niet vanuit het niets invagen
+        int passed = (int) (animationTime / animation.frameTime);
+        frame = animation.loops ? passed % animation.frames : Math.min(passed, animation.frames - 1);
+        return i;
+    }
+
+    private Anim[] networkAnims() {
+        List<Anim> anims = new ArrayList<>(List.of(def.idle, def.walk, def.hurt, def.death));
+        for (Attack option : def.attacks) {
+            anims.add(option.anim);
+        }
+        return anims.toArray(new Anim[0]);
+    }
+
     // ---------------- getters ----------------
 
     public Kind getKind() {

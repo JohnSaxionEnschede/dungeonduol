@@ -53,7 +53,7 @@ skeletons ook stil. Na game over of via het pauzemenu wordt de verbinding geslot
 | `src/main/java/nl/saxion/game/network/NetClient.java` | verbinding van de game met de server |
 | `src/main/java/nl/saxion/game/network/OnlineLobbyScreen.java` | wachtscherm na "ONLINE" in het menu |
 | `src/main/java/nl/saxion/game/yourgamename/YourGameScreen.java` | versturen en verwerken van de berichten |
-| `Player.java`, `GreatswordSkeleton.java` | `writeNetworkState` / `applyNetworkState` |
+| `Player.java`, `Monster.java` | `writeNetworkState` / `applyNetworkState` |
 
 ## Online spelen
 

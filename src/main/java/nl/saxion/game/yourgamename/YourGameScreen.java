@@ -32,11 +32,8 @@ public class YourGameScreen extends ScalableGameScreen {
     private float skeletonSendTimer;
     private String networkMessage = "";
     private final PauseMenu pauseMenu = new PauseMenu();
-    private final GreatswordSkeleton[] greatswordSkeletons = {
-            new GreatswordSkeleton(900f),
-            new GreatswordSkeleton(1800f),
-            new GreatswordSkeleton(3000f)
-    };
+    private static final float[] SKELETON_SPAWNS = {900f, 1800f, 3000f};
+    private final Monster[] greatswordSkeletons = new Monster[SKELETON_SPAWNS.length];
     private static final float SHIELD_BASH_STUN_TIME = 1.0f;   // hoe lang een skeleton gestund is
     private static final float BARRAGE_FRAME_TIME = 0.07f;   // 14 plaatjes ≈ 1 sec
     private static final int BARRAGE_DAMAGE = 30;
@@ -44,7 +41,7 @@ public class YourGameScreen extends ScalableGameScreen {
     private float barrageTime = -1f;                          // -1 = geen barrage bezig
     private float barrageX;
     private boolean barrageHit;
-    private GreatswordSkeleton barrageTarget;
+    private Monster barrageTarget;
     private boolean barrageDealsDamage;
 
     /** Offline: beide spelers op dit toetsenbord. */
@@ -119,15 +116,15 @@ public class YourGameScreen extends ScalableGameScreen {
             });
             networkMessage = "";
         }
-        for (GreatswordSkeleton skeleton : greatswordSkeletons) {
-            skeleton.reset();
+        for (int i = 0; i < SKELETON_SPAWNS.length; i++) {
+            greatswordSkeletons[i] = new Monster(Monster.Kind.GREATSWORD_SKELETON, SKELETON_SPAWNS[i], GROUND_Y);
         }
         pauseMenu.reset(getWorldHeight());
         getWorldCamera().position.set(getWorldWidth() / 2f, getWorldHeight() / 2f, 0f);
         getWorldCamera().update();
 
         PlayerAssets.load();
-        GreatswordSkeleton.loadAssets();
+        Monster.loadAssets();
 
         GameApp.addFont("archerHudFont", "fonts/basic.ttf", 18, true);
         GameApp.addFont("pauseMenuFont", "fonts/basic.ttf", 32, true);
@@ -162,8 +159,15 @@ public class YourGameScreen extends ScalableGameScreen {
                 player1.receiveHeal(Player.HEAL_AMOUNT);
             }
             if (simulatesSkeletons()) {
-                for (GreatswordSkeleton skeleton : greatswordSkeletons) {
-                    skeleton.update(delta, GROUND_Y, player1, player2);
+                Player[] targets = {player1, player2};
+                for (Monster skeleton : greatswordSkeletons) {
+                    skeleton.update(delta, targets, new ArrayList<>());   // geen boogschutters hier
+                    skeleton.clampX(30f, LEVEL_WIDTH - 30f);
+                }
+                for (int i = 0; i < greatswordSkeletons.length; i++) {
+                    for (int j = i + 1; j < greatswordSkeletons.length; j++) {
+                        greatswordSkeletons[i].separateFrom(greatswordSkeletons[j]);
+                    }
                 }
             }
             if (player1.consumeBarrageRequest()) {
@@ -221,7 +225,7 @@ public class YourGameScreen extends ScalableGameScreen {
                 continue;   // die computer controleert zijn eigen treffers
             }
             for (int index = 0; index < greatswordSkeletons.length; index++) {
-                GreatswordSkeleton skeleton = greatswordSkeletons[index];
+                Monster skeleton = greatswordSkeletons[index];
                 if (skeleton.getHealth() <= 0) {
                     continue;
                 }
@@ -234,7 +238,7 @@ public class YourGameScreen extends ScalableGameScreen {
                 for (Player.Arrow arrow : new ArrayList<>(player.getArrows())) {
                     if (!arrow.hasHit(skeleton)
                             && Math.abs(arrow.getX() - skeleton.getX()) <= 55f
-                            && Math.abs(arrow.getY() - skeleton.getSpriteY(GROUND_Y)) <= 45f) {
+                            && Math.abs(arrow.getY() - skeleton.getBodyY()) <= 40f) {
                         damageSkeleton(index, arrow.isPiercing() ? 25 : 15,
                                 Math.signum(arrow.getVelocityX()), 0f);
                         if (arrow.registerHit(skeleton)) {
@@ -247,9 +251,9 @@ public class YourGameScreen extends ScalableGameScreen {
         }
     }
 
-    private GreatswordSkeleton findNearestSkeleton(float fromX) {
-        GreatswordSkeleton nearest = null;
-        for (GreatswordSkeleton skeleton : greatswordSkeletons) {
+    private Monster findNearestSkeleton(float fromX) {
+        Monster nearest = null;
+        for (Monster skeleton : greatswordSkeletons) {
             if (skeleton.getHealth() > 0
                     && (nearest == null
                     || Math.abs(skeleton.getX() - fromX) < Math.abs(nearest.getX() - fromX))) {
@@ -260,7 +264,7 @@ public class YourGameScreen extends ScalableGameScreen {
     }
 
     private void startBarrage(Player caster) {
-        GreatswordSkeleton target = findNearestSkeleton(caster.getX());
+        Monster target = findNearestSkeleton(caster.getX());
         if (target == null) {
             return;              // geen levende skeleton: niets doen
         }
@@ -278,8 +282,8 @@ public class YourGameScreen extends ScalableGameScreen {
     /** Schade aan een skeleton: offline/host direct, anders naar de host sturen. */
     private void damageSkeleton(int index, int damage, float direction, float stunTime) {
         if (simulatesSkeletons()) {
-            GreatswordSkeleton skeleton = greatswordSkeletons[index];
-            skeleton.takeDamage(damage, direction);
+            Monster skeleton = greatswordSkeletons[index];
+            skeleton.takeDamage(damage, direction, false);
             if (stunTime > 0f) {
                 skeleton.stun(stunTime);
             }
@@ -300,7 +304,7 @@ public class YourGameScreen extends ScalableGameScreen {
                     case "E" -> {
                         if (!simulatesSkeletons()) {
                             int i = 1;
-                            for (GreatswordSkeleton skeleton : greatswordSkeletons) {
+                            for (Monster skeleton : greatswordSkeletons) {
                                 i = skeleton.applyNetworkState(parts, i);
                             }
                         }
@@ -353,7 +357,7 @@ public class YourGameScreen extends ScalableGameScreen {
             if (skeletonSendTimer >= SKELETON_SEND_INTERVAL) {
                 skeletonSendTimer = 0f;
                 StringBuilder sb = new StringBuilder("E");
-                for (GreatswordSkeleton skeleton : greatswordSkeletons) {
+                for (Monster skeleton : greatswordSkeletons) {
                     sb.append(' ');
                     skeleton.writeNetworkState(sb);
                 }
@@ -371,7 +375,7 @@ public class YourGameScreen extends ScalableGameScreen {
         if (!barrageHit && barrageTime >= 4 * BARRAGE_FRAME_TIME) {
             barrageHit = true;
             for (int index = 0; index < greatswordSkeletons.length && barrageDealsDamage; index++) {
-                GreatswordSkeleton skeleton = greatswordSkeletons[index];
+                Monster skeleton = greatswordSkeletons[index];
                 if (skeleton.getHealth() > 0
                         && Math.abs(skeleton.getX() - barrageX) <= BARRAGE_RADIUS) {
                     damageSkeleton(index, BARRAGE_DAMAGE, 0f, 0f);
@@ -442,14 +446,14 @@ public class YourGameScreen extends ScalableGameScreen {
         float cameraRight = cameraLeft + getWorldWidth();
 
         GameApp.startSpriteRendering();
-        for (GreatswordSkeleton skeleton : greatswordSkeletons) {
-            skeleton.draw(GROUND_Y);
+        for (Monster skeleton : greatswordSkeletons) {
+            skeleton.draw();
         }
         // aparte barage
         if (barrageTime >= 0f) {
             int frame = Math.min((int) (barrageTime / BARRAGE_FRAME_TIME), 13);
             GameApp.drawSpritesheetFrameCentered("archerBarrage", 0, frame,
-                    barrageX, barrageTarget.getSpriteY(GROUND_Y) + 10f,
+                    barrageX, barrageTarget.getSpriteY() + 10f,
                     Player.SPRITE_SIZE, Player.SPRITE_SIZE, 0f, false, false);
         }
         drawPlayer(player1);
@@ -537,7 +541,7 @@ public class YourGameScreen extends ScalableGameScreen {
         GameApp.drawRect(player2BarX + 2f, barY + 2f,
                 (HEALTH_BAR_WIDTH - 4f) * player2.getHealth() / player2.getMaxHealth(),
                 HEALTH_BAR_HEIGHT - 4f, "red-500");
-        for (GreatswordSkeleton skeleton : greatswordSkeletons) {
+        for (Monster skeleton : greatswordSkeletons) {
             if (skeleton.getHealth() <= 0) {
                 continue;
             }
@@ -587,7 +591,7 @@ public class YourGameScreen extends ScalableGameScreen {
             net.close();   // het online potje is voorbij
         }
         PlayerAssets.dispose();
-        GreatswordSkeleton.disposeAssets();
+        Monster.disposeAssets();
 
         GameApp.disposeFont("archerHudFont");
         GameApp.disposeFont("pauseMenuFont");
