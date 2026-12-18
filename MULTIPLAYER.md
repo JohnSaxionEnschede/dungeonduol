@@ -2,64 +2,90 @@
 
 ## Hoe de multiplayer werkt
 
-Twee spelers spelen elk op hun eigen computer. Beide games verbinden met de
+Twee tot vier spelers spelen elk op hun eigen computer. Alle games verbinden met de
 DungeonDuol-server (`85.10.147.114`, poort `24556`, TCP).
 
 ```
- game A (knight)  <--TCP-->  server  <--TCP-->  game B (archer)
+ game P1  --\                /--  game P3
+             >-- server --- <
+ game P2  --/                \--  game P4
 ```
 
 **De server** (`server/`) is een eenvoudige *relay*: hij kent de spelregels niet.
 
-- De eerste speler die verbindt krijgt **slot 1 = knight**, de tweede **slot 2 = archer**.
-  Samen zitten ze in een "kamer". Een derde en vierde speler krijgen een nieuwe kamer.
-- Elk bericht is één regel tekst. Wat speler A stuurt, stuurt de server door naar
-  speler B, en andersom.
-- De server stuurt zelf alleen `WELCOME <slot>`, `PEER_JOINED` (de ander is er),
-  `PEER_LEFT` (de ander is weg) en `FULL`.
+- Spelers komen in een **lobby** van maximaal 4. Ze krijgen een spelernummer (slot 1 t/m 4).
+  Is de lobby vol of al aan het spelen, dan komt een nieuwe speler in een nieuwe lobby.
+- In de lobby kiest iedereen op het **karakterscherm** een karakter. Een karakter kan
+  maar door één speler gekozen worden: de server weigert een dubbele keuze (`DENIED`).
+- De **host** is de speler met het laagste nummer. De host start het spel (ENTER of de
+  START-knop) zodra minstens 2 spelers een karakter hebben. Spelers zonder karakter gaan
+  dan naar een nieuwe lobby (`BENCHED`).
+- Tijdens het spel stuurt de server elk bericht door naar de andere spelers in de lobby,
+  met het nummer van de afzender ervoor: `@2 S ...` komt van speler 2.
+
+Berichten van de server: `WELCOME <slot>`, `JOIN <slot>`, `LEAVE <slot>`,
+`PICKED <slot> <karakter>`, `UNPICKED <slot>`, `DENIED <karakter>`,
+`START 1:0 2:1 ...` (slot:karakter), `BENCHED`, `FULL`.
+Berichten naar de server: `PICK <karakter>`, `UNPICK`, `START`, `PING`, en alles wat het spel stuurt.
 
 **Het model: elke computer bestuurt zijn eigen speler.**
 
-- Jij bestuurt alleen je eigen held, met de toetsen van speler 1
+- Online speelt iedereen met de toetsen van speler 1
   (A/D lopen, W springen, SPATIE of muis aanvallen, B heavy, C/V abilities, Q heal, S block).
   Je eigen speler beweegt dus meteen, zonder vertraging.
 - 30 keer per seconde stuurt je game de toestand van jouw speler (`S ...`):
   positie, kijkrichting, animatie, health, block, stun, heal-effect en pijlen.
-  De andere game tekent daarmee jouw speler en schuift hem soepel naar de nieuwe plek.
-- **De knight-speler (slot 1) is de host voor de vijanden.** Alleen die game rekent de
-  skeletons uit en stuurt ze 20 keer per seconde naar de archer (`E ...`).
-- Raak jij als archer een skeleton, dan stuurt je game de treffer naar de host
-  (`SH <skeleton> <schade> ...`). De host past de schade toe.
-- Raakt een skeleton op de host de archer, dan stuurt de host de schade naar de archer
-  (`D <schade> <soort> <richting>`, plus knockback `K ...`). De archer rekent zijn eigen
-  health uit, dus over je eigen health beslist altijd je eigen computer.
-- Healen (Q) geneest de andere speler: daarvoor gaat `H <hoeveel>` naar de ander.
-  Een pijlenregen gaat als `B ...` mee, zodat de ander hem ook ziet.
-
-Zo hoeft niemand op het netwerk te wachten voor zijn eigen bewegingen, en is er toch
-één plek (de host) die bepaalt wat de vijanden doen.
+  De andere games tekenen daarmee jouw speler.
+- **De host rekent de vijanden uit** en stuurt ze 20 keer per seconde naar de anderen
+  (`E ...`). Gaat de host weg, dan neemt de speler met het volgende laagste nummer het over.
+- Raak jij een skeleton terwijl je geen host bent, dan stuurt je game de treffer naar de
+  host (`SH <skeleton> <schade> ...`). De host past de schade toe.
+- Raakt een skeleton een andere speler, dan stuurt de host de schade naar die speler
+  (`D <speler> <schade> <soort> <richting>`, knockback `K <speler> ...`). Over je eigen
+  health beslist altijd je eigen computer.
+- Healen (Q) geneest de dichtstbijzijnde andere speler die nog leeft (`H <speler> <hoeveel>`).
+  Een pijlenregen gaat als `B ...` mee, zodat de anderen hem ook zien.
 
 **Beperkingen:** valsspelen is niet tegengehouden (elke game vertrouwt de andere).
 Het pauzemenu pauzeert alleen jouw eigen speler; pauzeert de host, dan staan de
-skeletons ook stil. Na game over of via het pauzemenu wordt de verbinding gesloten;
-"Restart" in het pauzemenu zoekt opnieuw een medespeler.
+skeletons ook stil. Na game over of "Restart" in het pauzemenu ga je terug naar het
+karakterscherm in een nieuwe lobby. Offline (START in het menu) blijft het twee spelers
+op één toetsenbord: knight met WASD, archer met de pijltjes.
+
+### Karakters toevoegen
+
+Het karakterscherm toont 9 karakters. Nu zijn alleen **KNIGHT** en **ARCHER** speelbaar,
+de andere 7 staan op **COMING SOON**. Met 2 karakters kunnen dus nog maar 2 spelers
+tegelijk meedoen; elk nieuw karakter maakt plaats voor een speler extra (tot 4).
+
+Een nieuw karakter toevoegen:
+
+1. Vervang in `CharacterCatalog.java` een `COMING_SOON` door
+   `new Entry("mage", "MAGE", "mageIdle", 6)` (type, naam, idle-spritesheet, aantal plaatjes).
+2. Voeg het type toe aan `CharacterStats`, `CharacterAnimator` en `PlayerAssets`
+   (net als `knight` en `archer`).
+3. Speel je online met spelers die een oudere versie hebben? Iedereen moet dezelfde
+   versie spelen, want een karakter wordt verstuurd als nummer (plek in de lijst).
 
 ### Belangrijke bestanden
 
 | Bestand | Wat het doet |
 |---|---|
-| `server/src/main/java/nl/saxion/dungeonduol/server/DungeonServer.java` | de server |
+| `server/src/main/java/nl/saxion/dungeonduol/server/DungeonServer.java` | de server (lobby's, karakterkeuze, doorsturen) |
 | `src/main/java/nl/saxion/game/network/NetConfig.java` | **adres en poort van de server** |
 | `src/main/java/nl/saxion/game/network/NetClient.java` | verbinding van de game met de server |
-| `src/main/java/nl/saxion/game/network/OnlineLobbyScreen.java` | wachtscherm na "ONLINE" in het menu |
-| `src/main/java/nl/saxion/game/yourgamename/YourGameScreen.java` | versturen en verwerken van de berichten |
+| `src/main/java/nl/saxion/game/network/OnlineLobbyScreen.java` | het karakterscherm na "ONLINE" in het menu |
+| `src/main/java/nl/saxion/game/yourgamename/CharacterCatalog.java` | **de 9 karakters op het karakterscherm** |
+| `src/main/java/nl/saxion/game/yourgamename/YourGameScreen.java` | het spel; versturen en verwerken van de berichten |
 | `Player.java`, `Monster.java` | `writeNetworkState` / `applyNetworkState` |
 
 ## Online spelen
 
 1. Start de game en kies **ONLINE** in het hoofdmenu.
-2. De game verbindt met de server en wacht op een tweede speler.
-3. Zodra de tweede speler ook op ONLINE drukt, begint het spel.
+2. Kies op het karakterscherm een karakter (pijltjes/WASD + SPATIE, of klikken).
+   Nog eens op je eigen karakter = keuze ongedaan maken. ESC = terug.
+3. Wachten tot de anderen ook gekozen hebben. De host (P1, of het laagste nummer)
+   drukt op ENTER of START.
 
 ### Lokaal testen (zonder de echte server)
 
@@ -79,13 +105,13 @@ Terminal 1, de server:
 java -jar server/build/libs/dungeonduol-server.jar
 ```
 
-Terminal 2 en 3, twee games:
+Terminal 2, 3 (en 4, 5), een game per speler:
 
 ```powershell
 $env:DUNGEONDUOL_HOST="localhost"; java -jar build/libs/your-game-1.0.0.jar
 ```
 
-Kies in beide games **ONLINE**.
+Kies in elke game **ONLINE**, kies karakters en start met ENTER in de game van P1.
 
 ## De server op 85.10.147.114 zetten (stap voor stap)
 

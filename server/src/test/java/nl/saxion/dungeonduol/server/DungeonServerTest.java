@@ -29,33 +29,102 @@ class DungeonServerTest {
     }
 
     @Test
-    void pairsTwoClientsAndRelaysMessages() throws IOException {
+    void fourPlayersShareALobbyAndAFifthGetsANewOne() throws IOException {
         try (TestClient a = connect("WELCOME 1");
-             TestClient b = connect("WELCOME 2")) {
-            assertEquals("PEER_JOINED", a.read());
-            assertEquals("PEER_JOINED", b.read());
-
-            a.send("PING");
-            a.send("S 1 2 3");
-            assertEquals("S 1 2 3", b.read());
-            b.send("D 15 0 1");
-            assertEquals("D 15 0 1", a.read());
+             TestClient b = connect("WELCOME 2");
+             TestClient c = connect("WELCOME 3");
+             TestClient d = connect("WELCOME 4");
+             TestClient e = connect("WELCOME 1")) {
+            assertEquals("JOIN 1", b.read());
+            assertEquals("JOIN 1", c.read());
+            assertEquals("JOIN 2", c.read());
+            assertEquals("JOIN 2", a.read());
+            assertEquals("JOIN 3", a.read());
+            assertEquals("JOIN 4", a.read());
         }
     }
 
     @Test
-    void thirdClientGetsNewRoomAndLeaveIsReported() throws IOException {
+    void sameCharacterCannotBePickedTwice() throws IOException {
+        try (TestClient a = connect("WELCOME 1");
+             TestClient b = connect("WELCOME 2")) {
+            assertEquals("JOIN 1", b.read());
+            assertEquals("JOIN 2", a.read());
+
+            a.send("PICK 0");
+            assertEquals("PICKED 1 0", a.read());
+            assertEquals("PICKED 1 0", b.read());
+
+            b.send("PICK 0");
+            assertEquals("DENIED 0", b.read());
+            b.send("PICK 9");
+            assertEquals("DENIED 9", b.read());
+
+            a.send("UNPICK");
+            assertEquals("UNPICKED 1", a.read());
+            assertEquals("UNPICKED 1", b.read());
+            b.send("PICK 0");
+            assertEquals("PICKED 2 0", b.read());
+            assertEquals("PICKED 2 0", a.read());
+
+            // een nieuwkomer krijgt de keuzes van de anderen te zien
+            try (TestClient c = connect("WELCOME 3")) {
+                assertEquals("JOIN 1", c.read());
+                assertEquals("JOIN 2", c.read());
+                assertEquals("PICKED 2 0", c.read());
+            }
+        }
+    }
+
+    @Test
+    void hostStartsBenchesPlayersWithoutCharacterAndRelaysWithSender() throws IOException {
         try (TestClient a = connect("WELCOME 1");
              TestClient b = connect("WELCOME 2");
-             TestClient c = connect("WELCOME 1")) {
-            assertEquals("PEER_JOINED", a.read());
-            b.close();
-            assertEquals("PEER_LEFT", a.read());
+             TestClient c = connect("WELCOME 3")) {
+            assertEquals("JOIN 1", b.read());
+            assertEquals("JOIN 1", c.read());
+            assertEquals("JOIN 2", c.read());
+            assertEquals("JOIN 2", a.read());
+            assertEquals("JOIN 3", a.read());
+            assertEquals("JOIN 3", b.read());
 
-            // de lege plek wordt weer gevuld
-            try (TestClient d = connect("WELCOME 2")) {
-                assertEquals("PEER_JOINED", a.read());
+            a.send("PICK 1");
+            for (TestClient client : new TestClient[]{a, b, c}) {
+                assertEquals("PICKED 1 1", client.read());
             }
+            b.send("PICK 0");
+            for (TestClient client : new TestClient[]{a, b, c}) {
+                assertEquals("PICKED 2 0", client.read());
+            }
+
+            b.send("START");   // b is niet de host: wordt genegeerd
+            a.send("START");
+            assertEquals("START 1:1 2:0", a.read());
+            assertEquals("START 1:1 2:0", b.read());
+            assertEquals("BENCHED", c.read());
+            assertEquals("WELCOME 1", c.read());   // nieuwe lobby
+            assertEquals("LEAVE 3", a.read());
+            assertEquals("LEAVE 3", b.read());
+
+            a.send("PING");
+            a.send("S 1 2 3");
+            assertEquals("@1 S 1 2 3", b.read());
+            b.send("D 1 15 0 1");
+            assertEquals("@2 D 1 15 0 1", a.read());
+
+            b.close();
+            assertEquals("LEAVE 2", a.read());
+        }
+    }
+
+    @Test
+    void cannotStartAlone() throws IOException {
+        try (TestClient a = connect("WELCOME 1")) {
+            a.send("PICK 0");
+            assertEquals("PICKED 1 0", a.read());
+            a.send("START");
+            a.send("PICK 1");
+            assertEquals("PICKED 1 1", a.read());   // nog steeds in de lobby
         }
     }
 

@@ -2,6 +2,7 @@ package nl.saxion.game.network;
 
 import com.badlogic.gdx.Input;
 import nl.saxion.dungeonduol.server.DungeonServer;
+import nl.saxion.game.yourgamename.CharacterCatalog;
 import nl.saxion.game.yourgamename.CharacterStats;
 import nl.saxion.game.yourgamename.Player;
 import org.junit.jupiter.api.AfterEach;
@@ -12,13 +13,15 @@ import java.io.IOException;
 import java.util.function.BooleanSupplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Twee echte NetClients via een echte server op localhost. */
+/** Echte NetClients via een echte server op localhost. */
 class MultiplayerTest {
     private DungeonServer server;
     private NetClient a;
     private NetClient b;
+    private NetClient c;
 
     @BeforeEach
     void start() throws IOException {
@@ -29,63 +32,84 @@ class MultiplayerTest {
 
     @AfterEach
     void stop() {
-        if (a != null) {
-            a.close();
-        }
-        if (b != null) {
-            b.close();
+        for (NetClient client : new NetClient[]{a, b, c}) {
+            if (client != null) {
+                client.close();
+            }
         }
         server.stop();
     }
 
     @Test
-    void twoClientsGetSlotsAndExchangePlayerState() throws Exception {
-        a = new NetClient("localhost", server.getLocalPort());
-        a.connect();
-        waitFor(() -> a.getStatus() == NetClient.Status.WAITING_FOR_PEER);
-        b = new NetClient("localhost", server.getLocalPort());
-        b.connect();
-        waitFor(() -> a.getStatus() == NetClient.Status.READY && b.getStatus() == NetClient.Status.READY);
+    void catalogHasNineCharactersOfWhichKnightAndArcherArePlayable() {
+        assertEquals(9, CharacterCatalog.size());
+        assertEquals("knight", CharacterCatalog.get(0).type());
+        assertEquals("archer", CharacterCatalog.get(1).type());
+        for (int i = 2; i < 9; i++) {
+            assertFalse(CharacterCatalog.get(i).isAvailable());
+        }
+        assertEquals(DungeonServer.CHARACTER_COUNT, CharacterCatalog.size());
+    }
 
-        assertEquals(1, a.getSlot());
-        assertTrue(a.isHost());
-        assertEquals(2, b.getSlot());
-        assertEquals("PEER_JOINED", nextLine(a));
-        assertEquals("PEER_JOINED", nextLine(b));
+    @Test
+    void lobbyPicksStartAndPlayerStateFlow() throws Exception {
+        a = connect(1);
+        b = connect(2);
+        c = connect(3);
+        assertEquals("WELCOME 1", nextLine(a));
+        assertEquals("JOIN 2", nextLine(a));
+        assertEquals("JOIN 3", nextLine(a));
+        assertEquals("WELCOME 2", nextLine(b));
+        assertEquals("JOIN 1", nextLine(b));
+        assertEquals("JOIN 3", nextLine(b));
 
-        // speler-toestand van A (knight) gaat naar B en komt daar op de remote knight
-        Player knightOnA = newPlayer("knight", 120f);
-        knightOnA.reset(120f);
-        Player knightOnB = newPlayer("knight", 999f);
+        // archer voor speler 1, knight voor speler 2; speler 3 wil ook de knight: geweigerd
+        a.send("PICK 1");
+        assertEquals("PICKED 1 1", nextLine(a));
+        assertEquals("PICKED 1 1", nextLine(b));
+        b.send("PICK 0");
+        assertEquals("PICKED 2 0", nextLine(a));
+        assertEquals("PICKED 2 0", nextLine(b));
+        skipUntil(c, "PICKED 2 0");
+        c.send("PICK 0");
+        assertEquals("DENIED 0", nextLine(c));
+
+        a.send("START");
+        assertEquals("START 1:1 2:0", nextLine(a));
+        assertEquals("START 1:1 2:0", nextLine(b));
+        skipUntil(c, "BENCHED");
+        assertEquals("WELCOME 1", nextLine(c));
+        assertEquals(1, c.getSlot());
+        assertEquals("LEAVE 3", nextLine(a));
+        assertEquals("LEAVE 3", nextLine(b));
+
+        // speler-toestand van speler 2 (knight) komt bij speler 1 op de remote knight
+        Player knightOnB = newPlayer("knight", 300f);
         knightOnB.reset(120f);
-        knightOnB.setRemoteControl(new RecordingRemote());
-        knightOnA.takeDamage(15, Player.AttackType.NORMAL, 1f);
+        Player knightOnA = newPlayer("knight", 999f);
+        knightOnA.reset(120f);
+        RecordingRemote remote = new RecordingRemote();
+        knightOnA.setRemoteControl(remote);
+        knightOnB.takeDamage(15, Player.AttackType.NORMAL, 1f);
 
         StringBuilder sb = new StringBuilder("S ");
-        knightOnA.writeNetworkState(sb);
-        a.send(sb.toString());
-        String line = nextLine(b);
-        assertTrue(line.startsWith("S "));
-        knightOnB.applyNetworkState(line.split(" "), 1);
-        assertEquals(85, knightOnB.getHealth());
-        assertEquals(knightOnA.getX(), knightOnB.getX(), 0.001f);
-        assertEquals(knightOnA.getAnimationSpritesheet(), knightOnB.getAnimationSpritesheet());
+        knightOnB.writeNetworkState(sb);
+        b.send(sb.toString());
+        String line = nextLine(a);
+        assertTrue(line.startsWith("@2 S "));
+        knightOnA.applyNetworkState(line.split(" "), 2);
+        assertEquals(85, knightOnA.getHealth());
+        assertEquals(knightOnB.getX(), knightOnA.getX(), 0.001f);
+        assertEquals(knightOnB.getAnimationSpritesheet(), knightOnA.getAnimationSpritesheet());
 
         // schade aan een remote speler wordt niet lokaal toegepast maar doorgestuurd
-        RecordingRemote remote = new RecordingRemote();
-        knightOnB.setRemoteControl(remote);
-        knightOnB.takeDamage(20, Player.AttackType.HEAVY, -1f);
-        assertEquals(85, knightOnB.getHealth());
+        knightOnA.takeDamage(20, Player.AttackType.HEAVY, -1f);
+        assertEquals(85, knightOnA.getHealth());
         assertEquals("D 20 1 -1.0", remote.last);
 
-        // en B -> A werkt ook
-        b.send(remote.last);
-        assertEquals("D 20 1 -1.0", nextLine(a));
-
-        // B gaat weg: A krijgt PEER_LEFT
+        // speler 2 gaat weg: speler 1 krijgt LEAVE 2
         b.close();
-        assertEquals("PEER_LEFT", nextLine(a));
-        assertEquals(NetClient.Status.PEER_LEFT, a.getStatus());
+        assertEquals("LEAVE 2", nextLine(a));
     }
 
     @Test
@@ -97,11 +121,25 @@ class MultiplayerTest {
         waitFor(() -> a.getStatus() == NetClient.Status.FAILED);
     }
 
+    private NetClient connect(int expectedSlot) throws InterruptedException {
+        NetClient client = new NetClient("localhost", server.getLocalPort());
+        client.connect();
+        waitFor(() -> client.getStatus() == NetClient.Status.CONNECTED);
+        assertEquals(expectedSlot, client.getSlot());
+        return client;
+    }
+
     private static Player newPlayer(String type, float spawnX) {
         return new Player(new CharacterStats(type), spawnX, Input.Keys.A, Input.Keys.D, Input.Keys.W,
                 Input.Keys.Q, Input.Keys.SHIFT_LEFT, Input.Keys.S,
                 Input.Keys.SPACE, Input.Keys.B, Input.Keys.C, Input.Keys.V,
                 Input.Keys.H, Input.Keys.X, Input.Keys.R, true);
+    }
+
+    private static void skipUntil(NetClient client, String expected) throws InterruptedException {
+        while (!nextLine(client).equals(expected)) {
+            // overslaan
+        }
     }
 
     private static String nextLine(NetClient client) throws InterruptedException {

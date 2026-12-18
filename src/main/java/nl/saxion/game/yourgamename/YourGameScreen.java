@@ -8,6 +8,7 @@ import nl.saxion.gameapp.GameApp;
 import nl.saxion.gameapp.screens.ScalableGameScreen;
 
 import java.util.ArrayList;
+import java.util.List;
 
 public class YourGameScreen extends ScalableGameScreen {
     private static final float LEVEL_WIDTH = 5000f;
@@ -18,16 +19,22 @@ public class YourGameScreen extends ScalableGameScreen {
     private static final float HEALTH_BAR_WIDTH = 300f;
     private static final float HEALTH_BAR_HEIGHT = 24f;
     private static final float HEALTH_BAR_MARGIN = 35f;
+    private static final float HEALTH_BAR_GAP = 20f;
+    /** Kleur van de healthbar per spelernummer (P1 t/m P4). */
+    private static final String[] PLAYER_COLORS = {"green-500", "red-500", "sky-500", "amber-500"};
+    private static final int MAX_PLAYERS = 4;
 
     // Multiplayer: hoe vaak per seconde we onze toestand versturen
     private static final float PLAYER_SEND_INTERVAL = 1f / 30f;
     private static final float SKELETON_SEND_INTERVAL = 1f / 20f;
 
-    private final Player player1;   // knight
-    private final Player player2;   // archer
+    // Alle spelers in dit spel, met hun spelernummer (1..4) op dezelfde plek
+    private final List<Player> players = new ArrayList<>();
+    private final List<Integer> playerNumbers = new ArrayList<>();
+    private final Player[] bySlot = new Player[MAX_PLAYERS];   // online: speler per slot, null = niet (meer) mee
     private final NetClient net;    // null = offline (twee spelers op één toetsenbord)
-    private Player localPlayer;
-    private Player remotePlayer;
+    private final int mySlot;       // online: jouw spelernummer
+    private Player localPlayer;     // online: de speler die deze computer bestuurt
     private float playerSendTimer;
     private float skeletonSendTimer;
     private String networkMessage = "";
@@ -44,25 +51,40 @@ public class YourGameScreen extends ScalableGameScreen {
     private Monster barrageTarget;
     private boolean barrageDealsDamage;
 
-    /** Offline: beide spelers op dit toetsenbord. */
+    /** Offline: knight (WASD) en archer (pijltjes) op één toetsenbord. */
     public YourGameScreen() {
-        this(null);
+        super(1280, 720);
+        this.net = null;
+        this.mySlot = 0;
+        addPlayer(createPlayer("knight", 120f, true), 1);
+        addPlayer(createPlayer("archer", 660f, false), 2);
     }
 
     /**
-     * Online: deze computer bestuurt één speler (slot 1 = knight, slot 2 = archer)
-     * met de toetsen van speler 1; de andere speler komt via het netwerk.
+     * Online: elke computer bestuurt één speler met de toetsen van speler 1 (WASD...).
+     * roster[slot - 1] = gekozen karakter (index in CharacterCatalog) of -1 als dat slot niet meedoet.
      */
-    public YourGameScreen(NetClient net) {
+    public YourGameScreen(NetClient net, int mySlot, int[] roster) {
         super(1280, 720);
         this.net = net;
-        boolean knightIsLocalP1 = net == null || net.getSlot() == 1;
-        player1 = createPlayer("knight", 120f, knightIsLocalP1);
-        player2 = createPlayer("archer", 660f, !knightIsLocalP1);
-        if (net != null) {
-            localPlayer = net.getSlot() == 1 ? player1 : player2;
-            remotePlayer = net.getSlot() == 1 ? player2 : player1;
+        this.mySlot = mySlot;
+        for (int slot = 1; slot <= MAX_PLAYERS; slot++) {
+            CharacterCatalog.Entry entry = CharacterCatalog.get(roster[slot - 1]);
+            if (!entry.isAvailable()) {
+                continue;   // doet niet mee (of nog geen speelbaar karakter)
+            }
+            Player player = createPlayer(entry.type(), 120f + (slot - 1) * 180f, true);
+            addPlayer(player, slot);
+            bySlot[slot - 1] = player;
+            if (slot == mySlot) {
+                localPlayer = player;
+            }
         }
+    }
+
+    private void addPlayer(Player player, int number) {
+        players.add(player);
+        playerNumbers.add(number);
     }
 
     /** Maakt een speler met de toetsen van speler 1 (WASD...) of speler 2 (pijltjes + numpad). */
@@ -87,33 +109,38 @@ public class YourGameScreen extends ScalableGameScreen {
         return net != null;
     }
 
-    /** Offline of host (slot 1): deze computer rekent de skeletons uit. */
+    /** Spelernummer van de host: de laagste speler die nog meedoet. Die rekent de vijanden uit. */
+    private int hostSlot() {
+        for (int slot = 1; slot <= MAX_PLAYERS; slot++) {
+            if (bySlot[slot - 1] != null) {
+                return slot;
+            }
+        }
+        return 0;
+    }
+
+    /** Offline of host: deze computer rekent de skeletons uit. */
     private boolean simulatesSkeletons() {
-        return net == null || net.isHost();
+        return net == null || hostSlot() == mySlot;
+    }
+
+    private int numberOf(Player player) {
+        return playerNumbers.get(players.indexOf(player));
     }
 
     @Override
     public void show() {
-        player1.reset(GROUND_Y);
-        player2.reset(GROUND_Y);
+        for (Player player : players) {
+            player.reset(GROUND_Y);
+        }
         barrageTime = -1f;
         if (isOnline()) {
-            remotePlayer.setRemoteControl(new Player.RemoteControl() {
-                @Override
-                public void sendDamage(int damage, Player.AttackType type, float direction) {
-                    net.send("D " + damage + " " + type.ordinal() + " " + direction);
+            for (int slot = 1; slot <= MAX_PLAYERS; slot++) {
+                Player player = bySlot[slot - 1];
+                if (player != null && slot != mySlot) {
+                    player.setRemoteControl(remoteControlFor(slot));
                 }
-
-                @Override
-                public void sendKnockback(float direction, float force, float stunTime) {
-                    net.send("K " + direction + " " + force + " " + stunTime);
-                }
-
-                @Override
-                public void sendHeal(int amount) {
-                    net.send("H " + amount);
-                }
-            });
+            }
             networkMessage = "";
         }
         for (int i = 0; i < SKELETON_SPAWNS.length; i++) {
@@ -131,12 +158,31 @@ public class YourGameScreen extends ScalableGameScreen {
         GameApp.addFont("pauseTitleFont", "fonts/basic.ttf", 64, true);
     }
 
+    /** Schade, knockback en healing voor een speler op een andere computer gaan naar die computer. */
+    private Player.RemoteControl remoteControlFor(int target) {
+        return new Player.RemoteControl() {
+            @Override
+            public void sendDamage(int damage, Player.AttackType type, float direction) {
+                net.send("D " + target + " " + damage + " " + type.ordinal() + " " + direction);
+            }
+
+            @Override
+            public void sendKnockback(float direction, float force, float stunTime) {
+                net.send("K " + target + " " + direction + " " + force + " " + stunTime);
+            }
+
+            @Override
+            public void sendHeal(int amount) {
+                net.send("H " + target + " " + amount);
+            }
+        };
+    }
+
     @Override
     public void render(float delta) {
         super.render(delta);
 
-        if (GameApp.isKeyJustPressed(Input.Keys.ESCAPE)
-                && (player1.getHealth() > 0 || player2.getHealth() > 0)) {
+        if (GameApp.isKeyJustPressed(Input.Keys.ESCAPE) && anyPlayerAlive()) {
             pauseMenu.toggle(getWorldHeight());
         }
         if (GameApp.isKeyJustPressed(Input.Keys.F)){
@@ -150,16 +196,20 @@ public class YourGameScreen extends ScalableGameScreen {
 
         pauseMenu.update(delta);
         if (!pauseMenu.isPaused() && pauseMenu.getOverlayAlpha() <= 0.01f) {
-            updatePlayer(player1, delta);
-            updatePlayer(player2, delta);
-            if (player1.consumeHealRequest()) {
-                player2.receiveHeal(Player.HEAL_AMOUNT);
+            for (Player player : players) {
+                updatePlayer(player, delta);
             }
-            if (player2.consumeHealRequest()) {
-                player1.receiveHeal(Player.HEAL_AMOUNT);
+            for (Player player : players) {
+                if (player.consumeHealRequest()) {
+                    // een potion geneest de dichtstbijzijnde andere speler die nog leeft
+                    Player target = nearestOtherLivingPlayer(player);
+                    if (target != null) {
+                        target.receiveHeal(Player.HEAL_AMOUNT);
+                    }
+                }
             }
             if (simulatesSkeletons()) {
-                Player[] targets = {player1, player2};
+                Player[] targets = players.toArray(new Player[0]);
                 for (Monster skeleton : greatswordSkeletons) {
                     skeleton.update(delta, targets, new ArrayList<>());   // geen boogschutters hier
                     skeleton.clampX(30f, LEVEL_WIDTH - 30f);
@@ -170,18 +220,21 @@ public class YourGameScreen extends ScalableGameScreen {
                     }
                 }
             }
-            if (player1.consumeBarrageRequest()) {
-                startBarrage(player1);
-            }
-            if (player2.consumeBarrageRequest()) {
-                startBarrage(player2);
+            for (Player player : players) {
+                if (player.consumeBarrageRequest()) {
+                    startBarrage(player);
+                }
             }
             updateBarrage(delta);
             handleSkeletonArrowHits();
         } else {
-            updateDeadPlayerAnimations(delta);
-            if (isOnline()) {
-                remotePlayer.update(delta, GROUND_Y, PLATFORM_X, PLATFORM_Y, PLATFORM_WIDTH, LEVEL_WIDTH);
+            for (Player player : players) {
+                if (player.getHealth() == 0) {
+                    player.updateDeathAnimation(delta);
+                }
+                if (player.isRemote()) {
+                    player.update(delta, GROUND_Y, PLATFORM_X, PLATFORM_Y, PLATFORM_WIDTH, LEVEL_WIDTH);
+                }
             }
         }
 
@@ -189,9 +242,8 @@ public class YourGameScreen extends ScalableGameScreen {
             sendNetworkState(delta);
         }
 
-        if (player1.getHealth() == 0 && player2.getHealth() == 0
-                && player1.isDeathAnimationFinished() && player2.isDeathAnimationFinished()) {
-            Deathscreen.retryScreen = "YourGameScreen";
+        if (allPlayersDead()) {
+            Deathscreen.retryScreen = isOnline() ? "OnlineLobby" : "YourGameScreen";
             GameApp.switchScreen("DeathScreen");
             return;
         }
@@ -214,13 +266,42 @@ public class YourGameScreen extends ScalableGameScreen {
         }
     }
 
+    private boolean anyPlayerAlive() {
+        for (Player player : players) {
+            if (player.getHealth() > 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean allPlayersDead() {
+        for (Player player : players) {
+            if (player.getHealth() > 0 || !player.isDeathAnimationFinished()) {
+                return false;
+            }
+        }
+        return !players.isEmpty();
+    }
+
+    private Player nearestOtherLivingPlayer(Player from) {
+        Player nearest = null;
+        for (Player other : players) {
+            if (other != from && other.getHealth() > 0
+                    && (nearest == null || Math.abs(other.getX() - from.getX()) < Math.abs(nearest.getX() - from.getX()))) {
+                nearest = other;
+            }
+        }
+        return nearest;
+    }
+
     private void updatePlayer(Player player, float delta) {
         player.update(delta, GROUND_Y, PLATFORM_X, PLATFORM_Y, PLATFORM_WIDTH, LEVEL_WIDTH);
         player.updateArrows(delta, LEVEL_WIDTH);
     }
 
     private void handleSkeletonArrowHits() {
-        for (Player player : new Player[]{player1, player2}) {
+        for (Player player : players) {
             if (player.isRemote()) {
                 continue;   // die computer controleert zijn eigen treffers
             }
@@ -274,7 +355,7 @@ public class YourGameScreen extends ScalableGameScreen {
         barrageHit = false;
         barrageDealsDamage = true;
         if (isOnline()) {
-            // de andere speler ziet de pijlenregen ook (alleen het plaatje)
+            // de andere spelers zien de pijlenregen ook (alleen het plaatje)
             net.send("B " + java.util.Arrays.asList(greatswordSkeletons).indexOf(target) + " " + barrageX);
         }
     }
@@ -299,41 +380,13 @@ public class YourGameScreen extends ScalableGameScreen {
         while ((line = net.poll()) != null) {
             String[] parts = line.split(" ");
             try {
-                switch (parts[0]) {
-                    case "S" -> remotePlayer.applyNetworkState(parts, 1);
-                    case "E" -> {
-                        if (!simulatesSkeletons()) {
-                            int i = 1;
-                            for (Monster skeleton : greatswordSkeletons) {
-                                i = skeleton.applyNetworkState(parts, i);
-                            }
-                        }
+                if (parts[0].startsWith("@")) {
+                    handlePlayerMessage(Integer.parseInt(parts[0].substring(1)), parts);
+                } else if (parts[0].equals("LEAVE")) {
+                    int slot = Integer.parseInt(parts[1]);
+                    if (removePlayer(slot)) {
+                        networkMessage = "Speler " + slot + " heeft het spel verlaten";
                     }
-                    case "D" -> localPlayer.takeDamage(Integer.parseInt(parts[1]),
-                            Player.AttackType.values()[Integer.parseInt(parts[2])],
-                            Float.parseFloat(parts[3]));
-                    case "K" -> localPlayer.applyKnockback(Float.parseFloat(parts[1]),
-                            Float.parseFloat(parts[2]), Float.parseFloat(parts[3]));
-                    case "H" -> localPlayer.receiveHeal(Integer.parseInt(parts[1]));
-                    case "SH" -> {
-                        if (simulatesSkeletons()) {
-                            damageSkeleton(Integer.parseInt(parts[1]), Integer.parseInt(parts[2]),
-                                    Float.parseFloat(parts[3]), Float.parseFloat(parts[4]));
-                        }
-                    }
-                    case "B" -> {
-                        int index = Integer.parseInt(parts[1]);
-                        if (index >= 0 && index < greatswordSkeletons.length) {
-                            barrageTarget = greatswordSkeletons[index];
-                            barrageX = Float.parseFloat(parts[2]);
-                            barrageTime = 0f;
-                            barrageHit = false;
-                            barrageDealsDamage = false;
-                        }
-                    }
-                    case "PEER_LEFT" -> networkMessage = "De andere speler heeft het spel verlaten";
-                    case "PEER_JOINED" -> networkMessage = "";
-                    default -> { }
                 }
             } catch (RuntimeException e) {
                 Gdx.app.log("Multiplayer", "Kapot bericht genegeerd: " + line);
@@ -344,6 +397,73 @@ public class YourGameScreen extends ScalableGameScreen {
         }
     }
 
+    /** Bericht van een andere speler: "@<van> <soort> ...". */
+    private void handlePlayerMessage(int from, String[] parts) {
+        switch (parts[1]) {
+            case "S" -> {
+                Player sender = bySlot[from - 1];
+                if (sender != null && sender.isRemote()) {
+                    sender.applyNetworkState(parts, 2);
+                }
+            }
+            case "E" -> {
+                if (!simulatesSkeletons()) {
+                    int i = 2;
+                    for (Monster skeleton : greatswordSkeletons) {
+                        i = skeleton.applyNetworkState(parts, i);
+                    }
+                }
+            }
+            case "D" -> {
+                if (Integer.parseInt(parts[2]) == mySlot) {
+                    localPlayer.takeDamage(Integer.parseInt(parts[3]),
+                            Player.AttackType.values()[Integer.parseInt(parts[4])],
+                            Float.parseFloat(parts[5]));
+                }
+            }
+            case "K" -> {
+                if (Integer.parseInt(parts[2]) == mySlot) {
+                    localPlayer.applyKnockback(Float.parseFloat(parts[3]),
+                            Float.parseFloat(parts[4]), Float.parseFloat(parts[5]));
+                }
+            }
+            case "H" -> {
+                if (Integer.parseInt(parts[2]) == mySlot) {
+                    localPlayer.receiveHeal(Integer.parseInt(parts[3]));
+                }
+            }
+            case "SH" -> {
+                if (simulatesSkeletons()) {
+                    damageSkeleton(Integer.parseInt(parts[2]), Integer.parseInt(parts[3]),
+                            Float.parseFloat(parts[4]), Float.parseFloat(parts[5]));
+                }
+            }
+            case "B" -> {
+                int index = Integer.parseInt(parts[2]);
+                if (index >= 0 && index < greatswordSkeletons.length) {
+                    barrageTarget = greatswordSkeletons[index];
+                    barrageX = Float.parseFloat(parts[3]);
+                    barrageTime = 0f;
+                    barrageHit = false;
+                    barrageDealsDamage = false;
+                }
+            }
+            default -> { }
+        }
+    }
+
+    /** Een speler is weg: niet meer tekenen. Was hij de host, dan neemt de volgende het over. */
+    private boolean removePlayer(int slot) {
+        if (slot < 1 || slot > MAX_PLAYERS || slot == mySlot || bySlot[slot - 1] == null) {
+            return false;
+        }
+        int index = players.indexOf(bySlot[slot - 1]);
+        players.remove(index);
+        playerNumbers.remove(index);
+        bySlot[slot - 1] = null;
+        return true;
+    }
+
     private void sendNetworkState(float delta) {
         playerSendTimer += delta;
         if (playerSendTimer >= PLAYER_SEND_INTERVAL) {
@@ -352,7 +472,7 @@ public class YourGameScreen extends ScalableGameScreen {
             localPlayer.writeNetworkState(sb);
             net.send(sb.toString());
         }
-        if (net.isHost()) {
+        if (simulatesSkeletons()) {
             skeletonSendTimer += delta;
             if (skeletonSendTimer >= SKELETON_SEND_INTERVAL) {
                 skeletonSendTimer = 0f;
@@ -384,15 +504,6 @@ public class YourGameScreen extends ScalableGameScreen {
         }
         if (barrageTime >= 14 * BARRAGE_FRAME_TIME) {
             barrageTime = -1f;   // klaar
-        }
-    }
-
-    private void updateDeadPlayerAnimations(float delta) {
-        if (player1.getHealth() == 0) {
-            player1.updateDeathAnimation(delta);
-        }
-        if (player2.getHealth() == 0) {
-            player2.updateDeathAnimation(delta);
         }
     }
 
@@ -456,16 +567,17 @@ public class YourGameScreen extends ScalableGameScreen {
                     barrageX, barrageTarget.getSpriteY() + 10f,
                     Player.SPRITE_SIZE, Player.SPRITE_SIZE, 0f, false, false);
         }
-        drawPlayer(player1);
-        drawPlayer(player2);
+        for (Player player : players) {
+            drawPlayer(player);
+        }
         if (isOnline()) {
-            GameApp.drawText("archerHudFont", "ONLINE - jij bent "
-                            + (net.isHost() ? "PLAYER 1 (knight)" : "PLAYER 2 (archer)")
+            GameApp.drawText("archerHudFont", "ONLINE - jij bent P" + mySlot
+                            + " (" + localPlayer.characterType.toUpperCase() + ")"
                             + "   A/D move  W jump  SPACE/muis attack  B heavy  C/V ability  Q heal",
-                    cameraLeft + 20f, cameraBottom + getWorldHeight() - 92f, "white");
+                    cameraLeft + 20f, cameraBottom + getWorldHeight() - 150f, "white");
             if (!networkMessage.isEmpty()) {
                 GameApp.drawText("archerHudFont", networkMessage,
-                        cameraLeft + 20f, cameraBottom + getWorldHeight() - 118f, "red-400");
+                        cameraLeft + 20f, cameraBottom + getWorldHeight() - 176f, "red-400");
             }
         } else {
             GameApp.drawText("archerHudFont", "P1: A/D move  W jump  SPACE shoot  SHIFT heavy  Q piercing",
@@ -475,9 +587,12 @@ public class YourGameScreen extends ScalableGameScreen {
             GameApp.drawText("archerHudFont", "P1 H: -10 HP / X: death / R: respawn     P2 U: -10 HP / I: death / O: respawn",
                     cameraLeft + 20f, cameraBottom + getWorldHeight() - 144f, "amber-200");
         }
-        GameApp.drawText("archerHudFont",
-                "P1: " + player1.getAnimationLabel() + "   P2: " + player2.getAnimationLabel(),
-                getWorldCamera().position.x - 180f, GROUND_Y + 18f, "white");
+        StringBuilder labels = new StringBuilder();
+        for (Player player : players) {
+            labels.append("P").append(numberOf(player)).append(": ").append(player.getAnimationLabel()).append("   ");
+        }
+        GameApp.drawText("archerHudFont", labels.toString().trim(),
+                getWorldCamera().position.x - 90f * players.size(), GROUND_Y + 18f, "white");
         GameApp.drawText("archerHudFont", "WORLD",
                 getWorldCamera().position.x - 30f, cameraBottom + 18f, "white");
         GameApp.endSpriteRendering();
@@ -527,20 +642,31 @@ public class YourGameScreen extends ScalableGameScreen {
         }
     }
 
+    /** x-positie van de healthbar van speler nummer i (van links naar rechts verdeeld). */
+    private float healthBarX(int i, float cameraLeft, float barWidth) {
+        int count = players.size();
+        if (count <= 1) {
+            return cameraLeft + HEALTH_BAR_MARGIN;
+        }
+        float room = getWorldWidth() - 2f * HEALTH_BAR_MARGIN - barWidth;
+        return cameraLeft + HEALTH_BAR_MARGIN + room * i / (count - 1);
+    }
+
     private void drawHealthBars(float cameraLeft, float cameraRight, float cameraBottom) {
         float barY = cameraBottom + getWorldHeight() - HEALTH_BAR_MARGIN - HEALTH_BAR_HEIGHT;
-        float player1BarX = cameraLeft + HEALTH_BAR_MARGIN;
-        float player2BarX = cameraRight - HEALTH_BAR_MARGIN - HEALTH_BAR_WIDTH;
+        int count = players.size();
+        float barWidth = Math.min(HEALTH_BAR_WIDTH,
+                (getWorldWidth() - 2f * HEALTH_BAR_MARGIN - (count - 1) * HEALTH_BAR_GAP) / Math.max(1, count));
 
         GameApp.startShapeRenderingFilled();
-        GameApp.drawRect(player1BarX, barY, HEALTH_BAR_WIDTH, HEALTH_BAR_HEIGHT, "slate-950");
-        GameApp.drawRect(player1BarX + 2f, barY + 2f,
-                (HEALTH_BAR_WIDTH - 4f) * player1.getHealth() / player1.getMaxHealth(),
-                HEALTH_BAR_HEIGHT - 4f, "green-500");
-        GameApp.drawRect(player2BarX, barY, HEALTH_BAR_WIDTH, HEALTH_BAR_HEIGHT, "slate-950");
-        GameApp.drawRect(player2BarX + 2f, barY + 2f,
-                (HEALTH_BAR_WIDTH - 4f) * player2.getHealth() / player2.getMaxHealth(),
-                HEALTH_BAR_HEIGHT - 4f, "red-500");
+        for (int i = 0; i < count; i++) {
+            Player player = players.get(i);
+            float barX = healthBarX(i, cameraLeft, barWidth);
+            GameApp.drawRect(barX, barY, barWidth, HEALTH_BAR_HEIGHT, "slate-950");
+            GameApp.drawRect(barX + 2f, barY + 2f,
+                    (barWidth - 4f) * player.getHealth() / player.getMaxHealth(),
+                    HEALTH_BAR_HEIGHT - 4f, PLAYER_COLORS[(playerNumbers.get(i) - 1) % PLAYER_COLORS.length]);
+        }
         for (Monster skeleton : greatswordSkeletons) {
             if (skeleton.getHealth() <= 0) {
                 continue;
@@ -553,20 +679,22 @@ public class YourGameScreen extends ScalableGameScreen {
                     (skeletonBarWidth - 4f) * skeleton.getHealth() / skeleton.getMaxHealth(),
                     6f, "red-500");
         }
-        drawHealHoldBar(player1);
-        drawHealHoldBar(player2);
+        for (Player player : players) {
+            drawHealHoldBar(player);
+        }
         GameApp.endShapeRendering();
 
         GameApp.startSpriteRendering();
-        GameApp.drawText("archerHudFont", "PLAYER 1  " + player1.getHealth() + " / " + player1.getMaxHealth(),
-                player1BarX, barY - 8f, "white");
-        GameApp.drawText("archerHudFont", "PLAYER 2  " + player2.getHealth() + " / " + player2.getMaxHealth(),
-                player2BarX, barY - 8f, "white");
-        // potion-logo met het aantal potions
-        Player.drawPotionIcon(player1BarX + 14f, barY - 50f, 32f);
-        GameApp.drawText("archerHudFont", "x " + player1.getPotions(), player1BarX + 36f, barY - 42f, "white");
-        Player.drawPotionIcon(player2BarX + 14f, barY - 50f, 32f);
-        GameApp.drawText("archerHudFont", "x " + player2.getPotions(), player2BarX + 36f, barY - 42f, "white");
+        for (int i = 0; i < count; i++) {
+            Player player = players.get(i);
+            float barX = healthBarX(i, cameraLeft, barWidth);
+            GameApp.drawText("archerHudFont", "PLAYER " + playerNumbers.get(i) + "  "
+                            + player.getHealth() + " / " + player.getMaxHealth(),
+                    barX, barY - 8f, "white");
+            // potion-logo met het aantal potions
+            Player.drawPotionIcon(barX + 14f, barY - 50f, 32f);
+            GameApp.drawText("archerHudFont", "x " + player.getPotions(), barX + 36f, barY - 42f, "white");
+        }
         GameApp.endSpriteRendering();
     }
 
@@ -584,10 +712,17 @@ public class YourGameScreen extends ScalableGameScreen {
 
     private void updateCamera() {
         float halfViewportWidth = getWorldWidth() / 2f;
-        // online volgt de camera je eigen speler, offline het midden tussen beide spelers
-        float cameraTargetX = isOnline()
-                ? localPlayer.getX()
-                : (player1.getX() + player2.getX()) / 2f;
+        // online volgt de camera je eigen speler, offline het midden tussen de spelers
+        float cameraTargetX;
+        if (isOnline()) {
+            cameraTargetX = localPlayer.getX();
+        } else {
+            float sum = 0f;
+            for (Player player : players) {
+                sum += player.getX();
+            }
+            cameraTargetX = sum / players.size();
+        }
         float cameraX = MathUtils.clamp(cameraTargetX, halfViewportWidth, LEVEL_WIDTH - halfViewportWidth);
         getWorldCamera().position.set(cameraX, getWorldHeight() / 2f, 0f);
         getWorldCamera().update();
@@ -597,7 +732,7 @@ public class YourGameScreen extends ScalableGameScreen {
         switch (action) {
             case NONE, RESUME -> {
             }
-            // online: opnieuw verbinden en op een medespeler wachten
+            // online: terug naar het karakterscherm (nieuwe lobby)
             case RESTART -> GameApp.switchScreen(isOnline() ? "OnlineLobby" : "YourGameScreen");
             case MAIN_MENU -> GameApp.switchScreen("MainMenuScreen");
             case EXIT -> Gdx.app.exit();

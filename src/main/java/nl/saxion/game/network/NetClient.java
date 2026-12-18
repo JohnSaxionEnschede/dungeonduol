@@ -15,11 +15,11 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  *
  * Verbinden en lezen gebeurt op een eigen thread, zodat de game nooit hangt.
  * De game haalt in render() de binnengekomen regels op met {@link #poll()}.
- * Berichten van de server zelf (WELCOME, PEER_JOINED, PEER_LEFT, FULL) verwerkt
- * deze klasse; alle andere regels komen van de andere speler.
+ * WELCOME (je slot) en FULL verwerkt deze klasse zelf; alle regels (ook WELCOME)
+ * komen daarna in de inbox. Zie DungeonServer voor alle berichten.
  */
 public class NetClient {
-    public enum Status { CONNECTING, WAITING_FOR_PEER, READY, PEER_LEFT, FAILED, CLOSED }
+    public enum Status { CONNECTING, CONNECTED, FAILED, CLOSED }
 
     private static final int CONNECT_TIMEOUT_MS = 5000;
     private static final long PING_INTERVAL_MS = 2000;
@@ -74,13 +74,8 @@ public class NetClient {
     private void handleLine(String line) {
         if (line.startsWith("WELCOME ")) {
             slot = Integer.parseInt(line.substring(8).trim());
-            status = Status.WAITING_FOR_PEER;
-        } else if (line.equals("PEER_JOINED")) {
-            status = Status.READY;
-            inbox.add(line);
-        } else if (line.equals("PEER_LEFT")) {
-            status = Status.PEER_LEFT;
-            inbox.add(line);
+            status = Status.CONNECTED;
+            inbox.add(line);   // ook naar de lobby: na BENCHED begint een nieuwe lobby
         } else if (line.equals("FULL")) {
             fail("server is vol");
         } else {
@@ -109,7 +104,7 @@ public class NetClient {
         closeSocket();
     }
 
-    /** Stuur één bericht (één regel) naar de andere speler. */
+    /** Stuur één bericht (één regel) naar de server (en zo naar de andere spelers). */
     public synchronized void send(String line) {
         if (out == null) {
             return;
@@ -151,13 +146,9 @@ public class NetClient {
         return error;
     }
 
-    /** 1 = knight (host, rekent de vijanden uit), 2 = archer. 0 als nog niet bekend. */
+    /** Jouw plek in de lobby: 1 t/m 4. 0 als nog niet bekend. */
     public int getSlot() {
         return slot;
-    }
-
-    public boolean isHost() {
-        return slot == 1;
     }
 
     public String getAddress() {
