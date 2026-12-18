@@ -67,6 +67,9 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
     private static final Color ARCHER_HEALTH = new Color(0.17f, 0.45f, 0.70f, 1f);
     private static final Color BOSS_HEALTH = new Color(0.66f, 0.13f, 0.16f, 1f);
     private final Color barShade = new Color();
+    private final Color brickColor = new Color();
+    private final Color panelColor = new Color();
+    private final Color grimeColor = new Color();
 
     // ---------------- kleine hulpklassen ----------------
 
@@ -285,6 +288,18 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
     private String bannerSubText = "";
     private float bannerTime;
 
+    // intro-dialoog aan het begin van elk level (archer links, knight rechts)
+    private static final String[][] INTRO_DIALOGUE = {
+            {},
+            {"A|The Crystal Dungeon... the air hums with magic.", "K|Stay close. Skeletons will come from both sides.", "A|I'll cover you from range. Let's find the gate."},
+            {"K|It's freezing in here. Keep moving.", "A|My bowstring is stiff with frost, but I can still shoot.", "K|Then let's not stand around. The gate is ahead."},
+            {"A|These ruins are overgrown... something lives here.", "K|Watch for beasts hiding in the ruins.", "A|Together, then. Ready when you are."},
+            {"K|The heat is unbearable. This is the last stretch.", "A|Fire pits everywhere. Watch your step!", "K|Beyond this lies the boss. Let's end this."},
+    };
+    private int dialogueLine;
+    private boolean dialogueActive;
+    private float dialogueTime;
+
     private float barrageTime = -1f;
     private float barrageX;
     private float barrageY;
@@ -474,6 +489,9 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         completeTime = -1f;
         barrageTime = -1f;
         showBanner("LEVEL " + data.number, "The " + data.name + " - reach the gate");
+        dialogueLine = 0;
+        dialogueTime = 0f;
+        dialogueActive = introLines().length > 0;
 
         cameraX = getWorldWidth() / 2f;
         getWorldCamera().position.set(cameraX, getWorldHeight() / 2f, 0f);
@@ -494,6 +512,8 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         GameApp.addFont("lvlBig", "fonts/basic.ttf", 64, true);
         GameApp.addFont("pauseMenuFont", "fonts/basic.ttf", 32, true);
         GameApp.addFont("pauseTitleFont", "fonts/basic.ttf", 64, true);
+        GameApp.addTexture("portraitArcher", "sprites/portraits/archer-portrait-gritty.png");
+        GameApp.addTexture("portraitKnight", "sprites/portraits/knight-portrait-gritty.png");
     }
 
     @Override
@@ -511,6 +531,8 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         GameApp.disposeFont("lvlBig");
         GameApp.disposeFont("pauseMenuFont");
         GameApp.disposeFont("pauseTitleFont");
+        GameApp.disposeTexture("portraitArcher");
+        GameApp.disposeTexture("portraitKnight");
     }
 
     // ---------------- game loop ----------------
@@ -542,6 +564,8 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
                 GameApp.switchScreen(data.nextScreen);
                 return;
             }
+        } else if (dialogueActive) {
+            updateDialogue(delta);
         } else if (!pauseMenu.isPaused() && pauseMenu.getOverlayAlpha() <= 0.01f) {
             if (updateGame(delta)) {
                 return;
@@ -552,6 +576,9 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         drawEntities();
         drawForeground();
         drawHud();
+        if (dialogueActive) {
+            drawDialogue();
+        }
 
         if (showingResults()) {
             rewards.drawResults(cameraX, getWorldWidth(), getWorldHeight(), "LEVEL " + data.number + " COMPLETE",
@@ -1081,6 +1108,156 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         }
     }
 
+    // ---------------- intro-dialoog ----------------
+
+    private String[] introLines() {
+        return INTRO_DIALOGUE[MathUtils.clamp(data.number, 0, INTRO_DIALOGUE.length - 1)];
+    }
+
+    private void updateDialogue(float delta) {
+        dialogueTime += delta;
+        bannerTime = 0f;
+        if (dialogueTime > 0.2f && (GameApp.isKeyJustPressed(Input.Keys.ENTER)
+                || GameApp.isKeyJustPressed(Input.Keys.SPACE)
+                || GameApp.isButtonJustPressed(Input.Buttons.LEFT))) {
+            dialogueLine++;
+            dialogueTime = 0f;
+            if (dialogueLine >= introLines().length) {
+                dialogueActive = false;
+            }
+        }
+    }
+
+    private void drawDialogue() {
+        String[] lines = introLines();
+        if (dialogueLine >= lines.length) {
+            return;
+        }
+        boolean archer = lines[dialogueLine].startsWith("A|");
+        String text = lines[dialogueLine].substring(2);
+        float left = cameraX - getWorldWidth() / 2f;
+        float boxW = getWorldWidth() - 160f;
+        float boxH = 150f;
+        float boxX = left + 80f;
+        float boxY = 24f;
+        float portrait = 110f;
+        float portraitY = boxY + (boxH - portrait) / 2f;
+        float archerX = boxX + 24f;
+        float knightX = boxX + boxW - 24f - portrait;
+        float textX = archerX + portrait + 36f;
+        float t = 12f;                                    // dikte van de stenen rand
+
+        GameApp.enableTransparency();
+        GameApp.startShapeRenderingFilled();
+
+        // stenen rand van bakstenen, het paneel erbinnen is half doorzichtig zodat je het spel blijft zien
+        GameApp.drawRect(boxX - 4f, boxY - 4f, boxW + 8f, boxH + 8f, OUTLINE);
+        for (float bx = boxX, i = 0; bx < boxX + boxW; bx += 36f, i++) {
+            float w = Math.min(36f, boxX + boxW - bx);
+            for (int row = 0; row < 2; row++) {
+                float by = row == 0 ? boxY : boxY + boxH - t;
+                brickColor.set((int) i % 3 == 0 ? STONE_DARK : STONE);
+                shade(brickColor, (int) i * 31 + row * 7);
+                GameApp.drawRect(bx + 1f, by + 1f, w - 2f, t - 2f, brickColor);
+                GameApp.drawRect(bx + 1f, by + t - 4f, w - 2f, 2f, row == 0 ? STONE_LIGHT : STONE_DARK);
+            }
+        }
+        for (float by = boxY + t, i = 0; by < boxY + boxH - t; by += 30f, i++) {
+            float h = Math.min(30f, boxY + boxH - t - by);
+            for (int side = 0; side < 2; side++) {
+                float bx = side == 0 ? boxX : boxX + boxW - t;
+                brickColor.set(((int) i + side) % 2 == 0 ? STONE : STONE_DARK);
+                shade(brickColor, (int) i * 17 + side * 5);
+                GameApp.drawRect(bx + 1f, by + 1f, t - 2f, h - 2f, brickColor);
+            }
+        }
+
+        // paneel
+        panelColor.set(RECESS.r, RECESS.g, RECESS.b, 0.80f);
+        GameApp.drawRect(boxX + t, boxY + t, boxW - 2 * t, boxH - 2 * t, panelColor);
+        // vuil, vlekken en schimmel op het paneel
+        for (int n = 0; n < 90; n++) {
+            float gx = boxX + t + noise(n, 1) * (boxW - 2 * t - 6f);
+            float gy = boxY + t + noise(n, 2) * (boxH - 2 * t - 6f);
+            float gs = 2f + noise(n, 3) * 6f;
+            grimeColor.set(n % 5 == 0 ? 0.22f : 0f, n % 5 == 0 ? 0.04f : 0f, 0f, 0.10f + noise(n, 4) * 0.18f);
+            GameApp.drawRect(gx, gy, gs * 2f, gs, grimeColor);
+        }
+        // donkere rand binnenin (vignet) en een bloedvlek
+        grimeColor.set(0f, 0f, 0f, 0.35f);
+        GameApp.drawRect(boxX + t, boxY + t, boxW - 2 * t, 6f, grimeColor);
+        GameApp.drawRect(boxX + t, boxY + boxH - t - 6f, boxW - 2 * t, 6f, grimeColor);
+        grimeColor.set(0.36f, 0.05f, 0.06f, 0.35f);
+        GameApp.drawRect(boxX + boxW * 0.55f, boxY + t, 26f, 7f, grimeColor);
+        GameApp.drawRect(boxX + boxW * 0.55f + 6f, boxY + t - 0f, 5f, 3f, grimeColor);
+        // barsten in de steen
+        GameApp.drawRect(boxX + boxW * 0.32f, boxY + boxH - t - 22f, 3f, 22f, OUTLINE);
+        GameApp.drawRect(boxX + boxW * 0.32f - 8f, boxY + boxH - t - 22f, 8f, 3f, OUTLINE);
+        GameApp.drawRect(boxX + boxW * 0.71f, boxY + t, 3f, 18f, OUTLINE);
+        GameApp.drawRect(boxX + boxW * 0.71f + 3f, boxY + t + 15f, 9f, 3f, OUTLINE);
+
+        // ijzeren portretframes: de spreker heeft een bronzen gloed
+        drawIronFrame(archerX, portraitY, portrait, archer);
+        drawIronFrame(knightX, portraitY, portrait, !archer);
+        // ijzeren hoekplaten met klinknagels
+        float[] cx = {boxX - 2f, boxX + boxW - 22f};
+        float[] cy = {boxY - 2f, boxY + boxH - 22f};
+        for (float px : cx) {
+            for (float py : cy) {
+                GameApp.drawRect(px, py, 24f, 24f, OUTLINE);
+                GameApp.drawRect(px + 2f, py + 2f, 20f, 20f, IRON);
+                GameApp.drawRect(px + 2f, py + 14f, 20f, 8f, STONE_LIGHT);
+                GameApp.drawRect(px + 8f, py + 8f, 8f, 8f, BRONZE);
+                GameApp.drawRect(px + 10f, py + 10f, 3f, 3f, STONE_LIGHT);
+            }
+        }
+        GameApp.endShapeRendering();
+
+        GameApp.startSpriteRendering();
+        GameApp.drawTexture("portraitArcher", archerX, portraitY, portrait, portrait);
+        GameApp.drawTexture("portraitKnight", knightX, portraitY, portrait, portrait);
+        textColor.set(0f, 0f, 0f, 0.8f);
+        GameApp.drawText("lvlMid", archer ? "ARCHER" : "KNIGHT", textX + 2f, boxY + boxH - t - 14f, textColor);
+        GameApp.drawText("lvlMid", archer ? "ARCHER" : "KNIGHT", textX, boxY + boxH - t - 12f, BRONZE);
+        GameApp.drawText("lvlSmall", text, textX + 1f, boxY + boxH - t - 55f, textColor);
+        GameApp.drawText("lvlSmall", text, textX, boxY + boxH - t - 53f, "slate-200");
+        GameApp.drawText("lvlSmall", "ENTER / click  " + (dialogueLine + 1) + "/" + lines.length,
+                textX, boxY + t + 14f, "slate-500");
+        GameApp.endSpriteRendering();
+
+        // de luisteraar wordt gedimd
+        GameApp.startShapeRenderingFilled();
+        grimeColor.set(0f, 0f, 0f, 0.55f);
+        GameApp.drawRect(archer ? knightX : archerX, portraitY, portrait, portrait, grimeColor);
+        GameApp.endShapeRendering();
+        GameApp.disableTransparency();
+    }
+
+    private void drawIronFrame(float x, float y, float size, boolean active) {
+        GameApp.drawRect(x - 8f, y - 8f, size + 16f, size + 16f, OUTLINE);
+        GameApp.drawRect(x - 6f, y - 6f, size + 12f, size + 12f, active ? BRONZE : IRON);
+        GameApp.drawRect(x - 6f, y + size + 2f, size + 12f, 4f, active ? STONE_LIGHT : STONE);
+        GameApp.drawRect(x - 2f, y - 2f, size + 4f, size + 4f, OUTLINE);
+        GameApp.drawRect(x - 7f, y - 7f, 5f, 5f, STONE_LIGHT);
+        GameApp.drawRect(x + size + 2f, y - 7f, 5f, 5f, STONE_LIGHT);
+        GameApp.drawRect(x - 7f, y + size + 2f, 5f, 5f, STONE_LIGHT);
+        GameApp.drawRect(x + size + 2f, y + size + 2f, 5f, 5f, STONE_LIGHT);
+    }
+
+    /** Vaste pseudo-willekeur 0..1, zodat de vlekken niet flikkeren. */
+    private static float noise(int n, int salt) {
+        int h = n * 73856093 ^ salt * 19349663;
+        h ^= h >>> 13;
+        h *= 0x5bd1e995;
+        h ^= h >>> 15;
+        return (h & 0xffff) / 65535f;
+    }
+
+    private static void shade(Color color, int seed) {
+        float k = 0.85f + noise(seed, 9) * 0.3f;
+        color.set(Math.min(1f, color.r * k), Math.min(1f, color.g * k), Math.min(1f, color.b * k), 1f);
+    }
+
     // ---------------- teksten en effecten ----------------
 
     private void showBanner(String text, String subText) {
@@ -1350,7 +1527,7 @@ public abstract class DungeonLevelScreen extends ScalableGameScreen {
         GameApp.drawCircle(progressX + 400f * player1.getX() / levelWidth, progressY + 2f, 6f, "green-400");
         GameApp.drawCircle(progressX + 400f * player2.getX() / levelWidth, progressY + 2f, 6f, "sky-400");
         float fade = Math.max(0f, 1f - levelTime / 0.8f);
-        if (completeTime >= 0f) {
+        if (completeTime >= 0f || dialogueActive) {      // tijdens de dialoog blijft het spel zichtbaar
             fade = 0f;
         }
         if (fade > 0f) {
