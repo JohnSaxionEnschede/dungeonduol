@@ -118,7 +118,6 @@ public class YourGameScreen extends ScalableGameScreen {
         }
         return 0;
     }
-
     /** Offline of host: deze computer rekent de skeletons uit. */
     private boolean simulatesSkeletons() {
         return net == null || hostSlot() == mySlot;
