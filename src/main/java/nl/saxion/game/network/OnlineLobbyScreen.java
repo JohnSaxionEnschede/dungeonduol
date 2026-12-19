@@ -10,15 +10,23 @@ import nl.saxion.gameapp.GameApp;
 import nl.saxion.gameapp.screens.ScalableGameScreen;
 
 /**
+ * Openen vanuit een ander scherm (bijvoorbeeld het wachtscherm):
+ *   HOST-knop:  OnlineLobbyScreen.openAsHost();   maakt een lobby met een nieuwe code
+ *   JOIN-knop:  OnlineLobbyScreen.openAsJoin();   vraagt eerst om de code van de host
+ *
  * Online karakterscherm: verbindt met de server, toont 9 karakters (3x3) en laat
  * elke speler er één kiezen. Twee spelers kunnen niet hetzelfde karakter hebben
  * (de server bewaakt dat). De host (laagste spelernummer) start het spel met ENTER
- * zodra minstens 2 spelers een karakter hebben.
+ * zodra minstens 2 spelers een karakter hebben. Zit je 60 seconden alleen, dan sluit de lobby.
  */
 public class OnlineLobbyScreen extends ScalableGameScreen {
     public static final int MAX_PLAYERS = 4;
     /** Kleur per speler (P1 t/m P4), ook gebruikt in het spel. */
     public static final String[] SLOT_COLORS = {"green-400", "red-400", "sky-400", "amber-400"};
+
+    /** Zo lang (seconden) wacht je alleen in een lobby voordat hij sluit. */
+    private static final float WAIT_SECONDS = 60f;
+    private static final int CODE_LENGTH = 4;
 
     private static final int COLUMNS = 3;
     private static final float CARD_W = 240f;
@@ -32,6 +40,13 @@ public class OnlineLobbyScreen extends ScalableGameScreen {
     private static final float START_BTN_H = 50f;
     private static final Color OVERLAY = new Color(0f, 0f, 0f, 0.55f);
     private static final Color DARK_CARD = new Color(0.05f, 0.05f, 0.08f, 0.6f);
+
+    private static boolean joining;   // true = JOIN (code intypen), false = HOST (nieuwe lobby)
+
+    private final StringBuilder typedCode = new StringBuilder();
+    private boolean typingCode;
+    private float waitLeft = WAIT_SECONDS;
+    private boolean waitedTooLong;
 
     private NetClient net;
     private boolean startedGame;
@@ -51,6 +66,18 @@ public class OnlineLobbyScreen extends ScalableGameScreen {
         super(1280, 720);
     }
 
+    /** Voor de HOST-knop: maak een nieuwe lobby. */
+    public static void openAsHost() {
+        joining = false;
+        GameApp.switchScreen("OnlineLobby");
+    }
+
+    /** Voor de JOIN-knop: typ de code van de host in. */
+    public static void openAsJoin() {
+        joining = true;
+        GameApp.switchScreen("OnlineLobby");
+    }
+
     @Override
     public void show() {
         OnlineSession.end();   // een vorig online potje is voorbij
@@ -64,17 +91,35 @@ public class OnlineLobbyScreen extends ScalableGameScreen {
         time = 0f;
         cursor = 0;
         message = "";
-        resetLobby(0);
-        connect();
+        typedCode.setLength(0);
+        open();
     }
 
-    private void connect() {
+    /** Begin (opnieuw): de host verbindt meteen, wie wil joinen typt eerst de code. */
+    private void open() {
+        closeConnection();
+        resetLobby(0);
+        waitLeft = WAIT_SECONDS;
+        waitedTooLong = false;
+        typingCode = joining;
+        if (!joining) {
+            net = new NetClient(NetConfig.host(), NetConfig.port());
+            net.host();
+        }
+    }
+
+    private void joinTypedCode() {
+        closeConnection();
+        typingCode = false;
+        net = new NetClient(NetConfig.host(), NetConfig.port());
+        net.join(typedCode.toString());
+    }
+
+    private void closeConnection() {
         if (net != null) {
             net.close();
+            net = null;
         }
-        resetLobby(0);
-        net = new NetClient(NetConfig.host(), NetConfig.port());
-        net.connect();
     }
 
     private void resetLobby(int slot) {
@@ -92,24 +137,93 @@ public class OnlineLobbyScreen extends ScalableGameScreen {
         messageTime = Math.max(0f, messageTime - delta);
 
         if (GameApp.isKeyJustPressed(Input.Keys.ESCAPE)) {
-            net.close();
+            closeConnection();
             GameApp.switchScreen("MainMenuScreen");
             return;
         }
-        NetClient.Status status = net.getStatus();
-        if (status == NetClient.Status.FAILED && GameApp.isKeyJustPressed(Input.Keys.ENTER)) {
-            connect();
-            status = net.getStatus();
-        }
-        if (processMessages()) {
+        if (typingCode) {
+            handleCodeTyping();
+        } else if (waitedTooLong) {
+            if (GameApp.isKeyJustPressed(Input.Keys.ENTER)) {
+                open();
+            }
+        } else if (processMessages()) {
             return;   // het spel is gestart
+        } else if (net.getStatus() == NetClient.Status.FAILED) {
+            if (joining) {
+                // verkeerde code of geen verbinding: terug naar het intypen, de code blijft staan
+                showMessage("Joinen mislukt: " + net.getError());
+                open();
+            } else if (GameApp.isKeyJustPressed(Input.Keys.ENTER)) {
+                open();
+            }
         }
-        boolean inLobby = status == NetClient.Status.CONNECTED && mySlot > 0;
+
+        if (inLobby()) {
+            updateWaiting(delta);
+        }
+        boolean inLobby = inLobby();   // kan net voorbij zijn: de wachttijd is om
         if (inLobby) {
             handleInput();
         }
         updateHover(delta, inLobby);
-        draw(status, inLobby);
+        draw(inLobby);
+    }
+
+    private boolean inLobby() {
+        return net != null && net.getStatus() == NetClient.Status.CONNECTED && mySlot > 0;
+    }
+
+    /** Aftellen zolang je alleen bent; komt er iemand bij, dan begint de tijd weer vooraan. */
+    private void updateWaiting(float delta) {
+        if (!isAlone()) {
+            waitLeft = WAIT_SECONDS;
+            return;
+        }
+        waitLeft -= delta;
+        if (waitLeft <= 0f) {
+            waitedTooLong = true;
+            closeConnection();
+        }
+    }
+
+    private boolean isAlone() {
+        int count = 0;
+        for (boolean there : present) {
+            if (there) {
+                count++;
+            }
+        }
+        return count <= 1;
+    }
+
+    private void handleCodeTyping() {
+        for (int i = 0; i < 26; i++) {
+            if (GameApp.isKeyJustPressed(Input.Keys.A + i)) {
+                typeCharacter((char) ('A' + i));
+            }
+        }
+        for (int i = 0; i < 10; i++) {
+            if (GameApp.isKeyJustPressed(Input.Keys.NUM_0 + i) || GameApp.isKeyJustPressed(Input.Keys.NUMPAD_0 + i)) {
+                typeCharacter((char) ('0' + i));
+            }
+        }
+        if (GameApp.isKeyJustPressed(Input.Keys.BACKSPACE) && !typedCode.isEmpty()) {
+            typedCode.setLength(typedCode.length() - 1);
+        }
+        if (GameApp.isKeyJustPressed(Input.Keys.ENTER)) {
+            if (typedCode.length() == CODE_LENGTH) {
+                joinTypedCode();
+            } else {
+                showMessage("Een lobbycode heeft " + CODE_LENGTH + " tekens");
+            }
+        }
+    }
+
+    private void typeCharacter(char character) {
+        if (typedCode.length() < CODE_LENGTH) {
+            typedCode.append(character);
+        }
     }
 
     // ---------------- berichten van de server ----------------
@@ -291,7 +405,7 @@ public class OnlineLobbyScreen extends ScalableGameScreen {
         return FIRST_ROW_Y - row * (CARD_H + GAP_Y);
     }
 
-    private void draw(NetClient.Status status, boolean inLobby) {
+    private void draw(boolean inLobby) {
         float cx = getWorldWidth() / 2f;
         GameApp.clearScreen("black");
         GameApp.startSpriteRendering();
@@ -310,15 +424,30 @@ public class OnlineLobbyScreen extends ScalableGameScreen {
                         myPick() >= 0 && pickedCount() >= 2 ? 1f : 0.45f);
             }
         }
+        if (typingCode) {
+            for (int i = 0; i < CODE_LENGTH; i++) {
+                StoneMenuStyle.drawButton(codeX(i), 380f, 110f, 120f, i == typedCode.length() ? 1f : 0f, time, 1f);
+            }
+        }
         GameApp.endShapeRendering();
 
         GameApp.startSpriteRendering();
-        StoneMenuStyle.drawShadowText("lobbyTitle", "KIES JE KARAKTER", cx, 660f, StoneMenuStyle.TEXT, 4f, 1f, 1f);
+        StoneMenuStyle.drawShadowText("lobbyTitle", typingCode ? "TYP DE LOBBYCODE" : "KIES JE KARAKTER",
+                cx, 660f, StoneMenuStyle.TEXT, 4f, 1f, 1f);
         if (inLobby) {
             for (int i = 0; i < CharacterCatalog.size(); i++) {
                 drawCardContent(i);
             }
             drawPlayerList();
+            GameApp.drawText("lobbySmall", "LOBBYCODE", 34f, 690f, "slate-300");
+            GameApp.drawText("lobbyTitle", net.getLobbyCode(), 34f, 640f, "amber-300");
+            if (isAlone()) {
+                // rechtsboven: hoe lang je nog op een andere speler wacht
+                int seconds = (int) Math.ceil(waitLeft);
+                GameApp.drawTextCentered("lobbySmall", "WACHTEN OP SPELER", 1160f, 698f, "slate-300");
+                GameApp.drawTextCentered("lobbyTitle", String.valueOf(seconds), 1160f, 660f,
+                        seconds <= 10 ? "red-400" : "white");
+            }
             if (isHost()) {
                 StoneMenuStyle.drawShadowText("lobbyText", "START", cx, START_BTN_Y + 2f,
                         StoneMenuStyle.buttonTextColor(startHover), 2f, 1f, myPick() >= 0 && pickedCount() >= 2 ? 1f : 0.45f);
@@ -328,11 +457,22 @@ public class OnlineLobbyScreen extends ScalableGameScreen {
                             + (isHost() ? "    ENTER = start" : "    de host (laagste speler) start het spel")
                             + "    ESC = terug",
                     cx, 22f, "slate-300");
+        } else if (typingCode) {
+            for (int i = 0; i < typedCode.length(); i++) {
+                GameApp.drawTextCentered("lobbyBig", String.valueOf(typedCode.charAt(i)), codeX(i), 384f, "white");
+            }
+            GameApp.drawTextCentered("lobbyText", "Vraag de code aan de host", cx, 270f, "slate-300");
+            GameApp.drawTextCentered("lobbySmall", "ENTER = join    BACKSPACE = wissen    ESC = terug naar het menu",
+                    cx, 22f, "slate-300");
         } else {
-            String text = switch (status) {
-                case FAILED -> "Verbinden mislukt: " + net.getError() + "   (ENTER = opnieuw)";
-                default -> "Verbinden met " + net.getAddress() + ".".repeat(1 + (int) (time * 2f) % 3);
-            };
+            String text;
+            if (waitedTooLong) {
+                text = "Er kwam niemand binnen, de lobby is gesloten.   (ENTER = opnieuw)";
+            } else if (net.getStatus() == NetClient.Status.FAILED) {
+                text = "Verbinden mislukt: " + net.getError() + "   (ENTER = opnieuw)";
+            } else {
+                text = "Verbinden met " + net.getAddress() + ".".repeat(1 + (int) (time * 2f) % 3);
+            }
             GameApp.drawTextCentered("lobbyText", text, cx, 360f, "white");
             GameApp.drawTextCentered("lobbySmall", "ESC = terug naar het menu", cx, 22f, "slate-300");
         }
@@ -340,6 +480,10 @@ public class OnlineLobbyScreen extends ScalableGameScreen {
             GameApp.drawTextCentered("lobbyText", message, cx, 128f, "amber-300");
         }
         GameApp.endSpriteRendering();
+    }
+
+    private float codeX(int index) {
+        return getWorldWidth() / 2f + (index - (CODE_LENGTH - 1) / 2f) * 130f;
     }
 
     private void drawCardShape(int index) {

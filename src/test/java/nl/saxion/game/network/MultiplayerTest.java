@@ -14,6 +14,7 @@ import java.util.function.BooleanSupplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Echte NetClients via een echte server op localhost. */
@@ -53,13 +54,14 @@ class MultiplayerTest {
 
     @Test
     void lobbyPicksStartAndPlayerStateFlow() throws Exception {
-        a = connect(1);
-        b = connect(2);
-        c = connect(3);
-        assertEquals("WELCOME 1", nextLine(a));
+        a = connect(null, 1);
+        String code = a.getLobbyCode();
+        b = connect(code, 2);
+        c = connect(code, 3);
+        assertEquals("WELCOME 1 " + code, nextLine(a));
         assertEquals("JOIN 2", nextLine(a));
         assertEquals("JOIN 3", nextLine(a));
-        assertEquals("WELCOME 2", nextLine(b));
+        assertEquals("WELCOME 2 " + code, nextLine(b));
         assertEquals("JOIN 1", nextLine(b));
         assertEquals("JOIN 3", nextLine(b));
 
@@ -78,7 +80,8 @@ class MultiplayerTest {
         assertEquals("START 1:1 2:0", nextLine(a));
         assertEquals("START 1:1 2:0", nextLine(b));
         skipUntil(c, "BENCHED");
-        assertEquals("WELCOME 1", nextLine(c));
+        assertEquals("WELCOME 1 " + c.getLobbyCode(), nextLine(c));
+        assertNotEquals(code, c.getLobbyCode());
         assertEquals(1, c.getSlot());
         assertEquals("LEAVE 3", nextLine(a));
         assertEquals("LEAVE 3", nextLine(b));
@@ -117,13 +120,27 @@ class MultiplayerTest {
         int port = server.getLocalPort();
         server.stop();
         a = new NetClient("localhost", port);
-        a.connect();
+        a.host();
         waitFor(() -> a.getStatus() == NetClient.Status.FAILED);
     }
 
-    private NetClient connect(int expectedSlot) throws InterruptedException {
+    @Test
+    void wrongCodeGivesAReadableError() throws Exception {
+        a = new NetClient("localhost", server.getLocalPort());
+        a.join("????");
+        waitFor(() -> a.getStatus() == NetClient.Status.FAILED);
+        Thread.sleep(100);   // de lees-thread mag de melding niet overschrijven met "socket closed"
+        assertTrue(a.getError().contains("lobbycode"), a.getError());
+    }
+
+    /** code = null: maak een nieuwe lobby. */
+    private NetClient connect(String code, int expectedSlot) throws InterruptedException {
         NetClient client = new NetClient("localhost", server.getLocalPort());
-        client.connect();
+        if (code == null) {
+            client.host();
+        } else {
+            client.join(code);
+        }
         waitFor(() -> client.getStatus() == NetClient.Status.CONNECTED);
         assertEquals(expectedSlot, client.getSlot());
         return client;

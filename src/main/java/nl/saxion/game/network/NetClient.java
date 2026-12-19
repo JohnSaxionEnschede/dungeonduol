@@ -15,8 +15,9 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  *
  * Verbinden en lezen gebeurt op een eigen thread, zodat de game nooit hangt.
  * De game haalt in render() de binnengekomen regels op met {@link #poll()}.
- * WELCOME (je slot) en FULL verwerkt deze klasse zelf; alle regels (ook WELCOME)
- * komen daarna in de inbox. Zie DungeonServer voor alle berichten.
+ * WELCOME (je slot en de lobbycode) en weigeringen (FULL, NOLOBBY, LOBBYFULL) verwerkt
+ * deze klasse zelf; alle andere regels, en ook WELCOME, komen in de inbox.
+ * Zie DungeonServer voor alle berichten.
  */
 public class NetClient {
     public enum Status { CONNECTING, CONNECTED, FAILED, CLOSED }
@@ -31,6 +32,8 @@ public class NetClient {
     private volatile Status status = Status.CONNECTING;
     private volatile String error = "";
     private volatile int slot;
+    private volatile String lobbyCode = "";
+    private String firstMessage;   // HOST of JOIN <code>
     private volatile Socket socket;
     private BufferedWriter out;
 
@@ -39,8 +42,19 @@ public class NetClient {
         this.port = port;
     }
 
+    /** Verbind en maak een nieuwe lobby. De code staat daarna in {@link #getLobbyCode()}. */
+    public void host() {
+        connect("HOST");
+    }
+
+    /** Verbind en ga naar de lobby met deze code. */
+    public void join(String code) {
+        connect("JOIN " + code);
+    }
+
     /** Start met verbinden op de achtergrond. */
-    public void connect() {
+    private void connect(String firstMessage) {
+        this.firstMessage = firstMessage;
         Thread thread = new Thread(this::run, "dungeonduol-net");
         thread.setDaemon(true);
         thread.start();
@@ -55,6 +69,7 @@ public class NetClient {
                 socket = s;
                 out = new BufferedWriter(new OutputStreamWriter(s.getOutputStream(), StandardCharsets.UTF_8));
             }
+            send(firstMessage);   // als eerste: zonder HOST of JOIN zit je in geen enkele lobby
             startPinger();
             BufferedReader in = new BufferedReader(new InputStreamReader(s.getInputStream(), StandardCharsets.UTF_8));
             String line;
@@ -73,11 +88,17 @@ public class NetClient {
 
     private void handleLine(String line) {
         if (line.startsWith("WELCOME ")) {
-            slot = Integer.parseInt(line.substring(8).trim());
+            String[] parts = line.split(" ");
+            slot = Integer.parseInt(parts[1]);
+            lobbyCode = parts.length > 2 ? parts[2] : "";
             status = Status.CONNECTED;
             inbox.add(line);   // ook naar de lobby: na BENCHED begint een nieuwe lobby
         } else if (line.equals("FULL")) {
             fail("server is vol");
+        } else if (line.equals("NOLOBBY")) {
+            fail("deze lobbycode bestaat niet (of het spel is al begonnen)");
+        } else if (line.equals("LOBBYFULL")) {
+            fail("deze lobby is vol");
         } else {
             inbox.add(line);
         }
@@ -98,7 +119,10 @@ public class NetClient {
         pinger.start();
     }
 
-    private void fail(String message) {
+    private synchronized void fail(String message) {
+        if (status == Status.FAILED || status == Status.CLOSED) {
+            return;   // de eerste fout is de echte; daarna volgt altijd nog "socket closed"
+        }
         error = message;
         status = Status.FAILED;
         closeSocket();
@@ -149,6 +173,11 @@ public class NetClient {
     /** Jouw plek in de lobby: 1 t/m 4. 0 als nog niet bekend. */
     public int getSlot() {
         return slot;
+    }
+
+    /** De code waarmee anderen in jouw lobby komen. Leeg als nog niet bekend. */
+    public String getLobbyCode() {
+        return lobbyCode;
     }
 
     public String getAddress() {

@@ -11,6 +11,7 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -20,7 +21,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 /**
  * Server voor DungeonDuol (tot 4 spelers per spel).
  *
- * Elke client komt in een "kamer" (lobby) met maximaal 4 plekken (slot 1 t/m 4).
+ * Een client maakt zelf een "kamer" (lobby) aan (HOST) of gaat met een lobbycode naar die
+ * van een ander (JOIN). Een lobby heeft maximaal 4 plekken (slot 1 t/m 4).
  * In de lobby kiest elke speler een karakter; twee spelers kunnen niet hetzelfde
  * karakter hebben. De speler met het laagste slotnummer is de host en start het spel.
  * Tijdens het spel stuurt de server elk bericht van een speler door naar de anderen,
@@ -28,12 +30,16 @@ import java.util.concurrent.atomic.AtomicInteger;
  *
  * Berichten van een client die de server zelf afhandelt:
  *   PING            verbinding openhouden
+ *   HOST            maak een nieuwe lobby met een eigen code
+ *   JOIN <code>     ga naar de lobby met deze code
  *   PICK <n>        kies karakter n (0..8)
  *   UNPICK          keuze ongedaan maken
  *   START           (alleen de host) begin het spel
  *
  * Berichten van de server:
- *   WELCOME <slot>          je zit in een lobby met dit slot
+ *   WELCOME <slot> <code>   je zit in de lobby met deze code, op dit slot
+ *   NOLOBBY                 die code bestaat niet, of dat spel is al begonnen
+ *   LOBBYFULL               er zitten al 4 spelers in die lobby
  *   JOIN <slot>             er is een speler bij gekomen
  *   LEAVE <slot>            een speler is weg
  *   PICKED <slot> <n>       speler koos karakter n
@@ -50,12 +56,16 @@ public final class DungeonServer {
     public static final int MAX_PLAYERS = 4;
     public static final int MIN_PLAYERS_TO_START = 2;
     public static final int CHARACTER_COUNT = 9;
+    public static final int CODE_LENGTH = 4;
+    /** Zonder 0/O en 1/I/L: die lijken te veel op elkaar als je een code overtypt. */
+    static final String CODE_CHARACTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
     static final int MAX_CLIENTS = 64;
     static final int MAX_LINE_LENGTH = 16 * 1024;
     static final int READ_TIMEOUT_MS = 15_000;
 
     private final int port;
     private final List<Room> rooms = new ArrayList<>();   // ook het slot voor alle kamer-gegevens
+    private final SecureRandom random = new SecureRandom();
     private final AtomicInteger clientCount = new AtomicInteger();
     private volatile ServerSocket serverSocket;
 
@@ -145,9 +155,7 @@ public final class DungeonServer {
             return;
         }
 
-        synchronized (rooms) {
-            joinRoom(client);
-        }
+        // de client zit nog in geen enkele lobby: eerst komt HOST of JOIN <code>
         try {
             String line;
             while ((line = readLine(client.in)) != null) {
@@ -174,6 +182,21 @@ public final class DungeonServer {
         String relayed;
         synchronized (rooms) {
             Room room = client.room;
+            if (line.equals("HOST")) {
+                if (room == null) {
+                    joinRoom(client, newRoom());
+                }
+                return;
+            }
+            if (line.startsWith("JOIN ")) {
+                if (room == null) {
+                    joinByCode(client, line.substring(5).trim());
+                }
+                return;
+            }
+            if (room == null) {
+                return;
+            }
             if (line.startsWith("PICK ")) {
                 pick(room, client, line.substring(5).trim());
                 return;
@@ -254,33 +277,60 @@ public final class DungeonServer {
             }
         }
         log("Spel gestart: " + roster);
-        // wie niets koos, gaat naar een nieuwe lobby
+        // wie niets koos, gaat (samen) naar een nieuwe lobby met een nieuwe code
+        Room newLobby = benched.isEmpty() ? null : newRoom();
         for (Client member : benched) {
             room.clients[member.slot - 1] = null;
             room.sendToAll("LEAVE " + member.slot);
             member.send("BENCHED");
-            joinRoom(member);
+            joinRoom(member, newLobby);
         }
     }
 
     /** Alleen aanroepen met het slot op rooms. */
-    private void joinRoom(Client client) {
-        Room room = null;
-        for (Room candidate : rooms) {
-            if (!candidate.inGame && candidate.freeSlot() > 0) {
-                room = candidate;
-                break;
+    private Room newRoom() {
+        String code;
+        do {
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < CODE_LENGTH; i++) {
+                sb.append(CODE_CHARACTERS.charAt(random.nextInt(CODE_CHARACTERS.length())));
+            }
+            code = sb.toString();
+        } while (findRoom(code) != null);   // elke code komt maar één keer voor
+        Room room = new Room(code);
+        rooms.add(room);
+        return room;
+    }
+
+    /** Alleen aanroepen met het slot op rooms. */
+    private Room findRoom(String code) {
+        for (Room room : rooms) {
+            if (room.code.equalsIgnoreCase(code)) {
+                return room;
             }
         }
-        if (room == null) {
-            room = new Room();
-            rooms.add(room);
+        return null;
+    }
+
+    /** Alleen aanroepen met het slot op rooms. */
+    private void joinByCode(Client client, String code) {
+        Room room = findRoom(code);
+        if (room == null || room.inGame) {
+            client.send("NOLOBBY");
+        } else if (room.freeSlot() == 0) {
+            client.send("LOBBYFULL");
+        } else {
+            joinRoom(client, room);
         }
+    }
+
+    /** Alleen aanroepen met het slot op rooms, voor een kamer met een vrije plek. */
+    private void joinRoom(Client client, Room room) {
         int slot = room.freeSlot();
         client.slot = slot;
         client.room = room;
         room.picks[slot - 1] = -1;
-        client.send("WELCOME " + slot);
+        client.send("WELCOME " + slot + " " + room.code);
         for (int i = 0; i < MAX_PLAYERS; i++) {
             Client other = room.clients[i];
             if (other != null) {
@@ -292,7 +342,7 @@ public final class DungeonServer {
             }
         }
         room.clients[slot - 1] = client;
-        log(client.name() + " verbonden als speler " + slot);
+        log(client.name() + " is speler " + slot + " in lobby " + room.code);
     }
 
     /** Alleen aanroepen met het slot op rooms. */
@@ -342,9 +392,14 @@ public final class DungeonServer {
     }
 
     private static final class Room {
+        final String code;
         final Client[] clients = new Client[MAX_PLAYERS];
         final int[] picks = {-1, -1, -1, -1};
         boolean inGame;
+
+        Room(String code) {
+            this.code = code;
+        }
 
         int freeSlot() {
             for (int i = 0; i < MAX_PLAYERS; i++) {

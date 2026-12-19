@@ -13,8 +13,12 @@ DungeonDuol-server (`85.10.147.114`, poort `24556`, TCP).
 
 **De server** (`server/`) is een eenvoudige *relay*: hij kent de spelregels niet.
 
-- Spelers komen in een **lobby** van maximaal 4. Ze krijgen een spelernummer (slot 1 t/m 4).
-  Is de lobby vol of al aan het spelen, dan komt een nieuwe speler in een nieuwe lobby.
+- De ene speler **host**: de server maakt een lobby met een **lobbycode** van 4 tekens
+  (bijvoorbeeld `K7QF`). De anderen **joinen** met die code. Zonder code kom je er niet in.
+  Een lobby heeft maximaal 4 spelers; ze krijgen een spelernummer (slot 1 t/m 4).
+- Zit je 60 seconden alleen in een lobby, dan sluit hij. Rechtsboven zie je de tijd aftellen.
+  Komt er iemand bij, dan verdwijnt de teller. (De server verbreekt daarnaast een verbinding
+  die 15 seconden helemaal niets stuurt; de game stuurt daarom elke 2 seconden `PING`.)
 - In de lobby kiest iedereen op het **karakterscherm** een karakter. Een karakter kan
   maar door één speler gekozen worden: de server weigert een dubbele keuze (`DENIED`).
 - De **host** is de speler met het laagste nummer. De host start het spel (ENTER of de
@@ -23,10 +27,12 @@ DungeonDuol-server (`85.10.147.114`, poort `24556`, TCP).
 - Tijdens het spel stuurt de server elk bericht door naar de andere spelers in de lobby,
   met het nummer van de afzender ervoor: `@2 S ...` komt van speler 2.
 
-Berichten van de server: `WELCOME <slot>`, `JOIN <slot>`, `LEAVE <slot>`,
+Berichten van de server: `WELCOME <slot> <lobbycode>`, `NOLOBBY` (code bestaat niet of het spel
+is al begonnen), `LOBBYFULL`, `JOIN <slot>`, `LEAVE <slot>`,
 `PICKED <slot> <karakter>`, `UNPICKED <slot>`, `DENIED <karakter>`,
 `START 1:0 2:1 ...` (slot:karakter), `BENCHED`, `FULL`.
-Berichten naar de server: `PICK <karakter>`, `UNPICK`, `START`, `PING`, en alles wat het spel stuurt.
+Berichten naar de server: eerst `HOST` of `JOIN <lobbycode>`, daarna `PICK <karakter>`, `UNPICK`,
+`START`, `PING`, en alles wat het spel stuurt.
 
 **Het model: elke computer bestuurt zijn eigen speler, de host de wereld.**
 
@@ -87,7 +93,7 @@ Een nieuw karakter toevoegen:
 | `server/src/main/java/nl/saxion/dungeonduol/server/DungeonServer.java` | de server (lobby's, karakterkeuze, doorsturen) |
 | `src/main/java/nl/saxion/game/network/NetConfig.java` | **adres en poort van de server** |
 | `src/main/java/nl/saxion/game/network/NetClient.java` | verbinding van de game met de server |
-| `src/main/java/nl/saxion/game/network/OnlineLobbyScreen.java` | het karakterscherm na "ONLINE" in het menu |
+| `src/main/java/nl/saxion/game/network/OnlineLobbyScreen.java` | de online lobby: code intypen, karakter kiezen, aftellen |
 | `src/main/java/nl/saxion/game/yourgamename/CharacterCatalog.java` | **de 9 karakters op het karakterscherm** |
 | `src/main/java/nl/saxion/game/DugeonDoul/DungeonLevelScreen.java` | de dungeon (alle levels); online: versturen en verwerken van de berichten |
 | `src/main/java/nl/saxion/game/network/OnlineSession.java` | het lopende online potje (verbinding, spelers), van level tot level |
@@ -96,7 +102,12 @@ Een nieuw karakter toevoegen:
 
 ## Online spelen
 
-1. Start de game en kies **ONLINE** in het hoofdmenu.
+> De knop ONLINE in het hoofdmenu is tijdelijk losgekoppeld tot het wachtscherm (met de knoppen
+> HOST en JOIN) er is. Die knoppen hoeven alleen dit te doen:
+> `OnlineLobbyScreen.openAsHost();` en `OnlineLobbyScreen.openAsJoin();`
+
+1. Start de game en kies **ONLINE** in het hoofdmenu. De één kiest HOST en geeft de lobbycode
+   (linksboven) door; de anderen kiezen JOIN en typen die code in.
 2. Kies op het karakterscherm een karakter (pijltjes/WASD + SPATIE, of klikken).
    Nog eens op je eigen karakter = keuze ongedaan maken. ESC = terug.
 3. Wachten tot de anderen ook gekozen hebben. De host (P1, of het laagste nummer)
@@ -126,7 +137,8 @@ Terminal 2, 3 (en 4, 5), een game per speler:
 $env:DUNGEONDUOL_HOST="localhost"; java -jar build/libs/your-game-1.0.0.jar
 ```
 
-Kies in elke game **ONLINE**, kies karakters en start met ENTER in de game van P1.
+Kies in de ene game HOST en in de andere JOIN met de code, kies karakters en start met ENTER
+in de game van P1.
 
 ## De server op 85.10.147.114 zetten (stap voor stap)
 

@@ -187,7 +187,7 @@ public class MainMenuScreen extends ScalableGameScreen {
             }
             case 1 -> {
                 // TODO: ONLINE is tijdelijk losgekoppeld; hier komt eerst het wachtscherm.
-                // Het wachtscherm gaat daarna verder met: GameApp.switchScreen("OnlineLobby");
+                // Het wachtscherm gaat daarna verder met OnlineLobbyScreen.openAsHost() of openAsJoin()
             }
             case 2 -> {
                 // TODO: optiescherm

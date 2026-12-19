@@ -12,6 +12,8 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DungeonServerTest {
     private DungeonServer server;
@@ -29,25 +31,32 @@ class DungeonServerTest {
     }
 
     @Test
-    void fourPlayersShareALobbyAndAFifthGetsANewOne() throws IOException {
-        try (TestClient a = connect("WELCOME 1");
-             TestClient b = connect("WELCOME 2");
-             TestClient c = connect("WELCOME 3");
-             TestClient d = connect("WELCOME 4");
-             TestClient e = connect("WELCOME 1")) {
+    void fourPlayersShareALobbyAndAFifthDoesNotFit() throws IOException {
+        try (TestClient a = host();
+             TestClient b = join(a, 2);
+             TestClient c = join(a, 3);
+             TestClient d = join(a, 4);
+             TestClient e = host()) {
             assertEquals("JOIN 1", b.read());
             assertEquals("JOIN 1", c.read());
             assertEquals("JOIN 2", c.read());
             assertEquals("JOIN 2", a.read());
             assertEquals("JOIN 3", a.read());
             assertEquals("JOIN 4", a.read());
+
+            // e zit in zijn eigen lobby; een vijfde speler past niet bij a
+            assertNotEquals(a.code, e.code);
+            try (TestClient f = new TestClient(server.getLocalPort())) {
+                f.send("JOIN " + a.code);
+                assertEquals("LOBBYFULL", f.read());
+            }
         }
     }
 
     @Test
     void sameCharacterCannotBePickedTwice() throws IOException {
-        try (TestClient a = connect("WELCOME 1");
-             TestClient b = connect("WELCOME 2")) {
+        try (TestClient a = host();
+             TestClient b = join(a, 2)) {
             assertEquals("JOIN 1", b.read());
             assertEquals("JOIN 2", a.read());
 
@@ -68,7 +77,7 @@ class DungeonServerTest {
             assertEquals("PICKED 2 0", a.read());
 
             // een nieuwkomer krijgt de keuzes van de anderen te zien
-            try (TestClient c = connect("WELCOME 3")) {
+            try (TestClient c = join(a, 3)) {
                 assertEquals("JOIN 1", c.read());
                 assertEquals("JOIN 2", c.read());
                 assertEquals("PICKED 2 0", c.read());
@@ -78,9 +87,9 @@ class DungeonServerTest {
 
     @Test
     void hostStartsBenchesPlayersWithoutCharacterAndRelaysWithSender() throws IOException {
-        try (TestClient a = connect("WELCOME 1");
-             TestClient b = connect("WELCOME 2");
-             TestClient c = connect("WELCOME 3")) {
+        try (TestClient a = host();
+             TestClient b = join(a, 2);
+             TestClient c = join(a, 3)) {
             assertEquals("JOIN 1", b.read());
             assertEquals("JOIN 1", c.read());
             assertEquals("JOIN 2", c.read());
@@ -102,7 +111,7 @@ class DungeonServerTest {
             assertEquals("START 1:1 2:0", a.read());
             assertEquals("START 1:1 2:0", b.read());
             assertEquals("BENCHED", c.read());
-            assertEquals("WELCOME 1", c.read());   // nieuwe lobby
+            assertTrue(c.read().startsWith("WELCOME 1 "));   // nieuwe lobby
             assertEquals("LEAVE 3", a.read());
             assertEquals("LEAVE 3", b.read());
 
@@ -119,7 +128,7 @@ class DungeonServerTest {
 
     @Test
     void cannotStartAlone() throws IOException {
-        try (TestClient a = connect("WELCOME 1")) {
+        try (TestClient a = host()) {
             a.send("PICK 0");
             assertEquals("PICKED 1 0", a.read());
             a.send("START");
@@ -128,10 +137,56 @@ class DungeonServerTest {
         }
     }
 
-    /** Verbind en wacht op WELCOME, zodat de volgorde van de slots vastligt. */
-    private TestClient connect(String expectedWelcome) throws IOException {
+    @Test
+    void joinNeedsAnExistingLobbyThatHasNotStarted() throws IOException {
+        try (TestClient a = host();
+             TestClient b = join(a, 2);
+             TestClient c = new TestClient(server.getLocalPort())) {
+            c.send("PICK 0");        // zonder lobby: genegeerd
+            c.send("JOIN ????");
+            assertEquals("NOLOBBY", c.read());
+
+            assertEquals("JOIN 2", a.read());
+            assertEquals("JOIN 1", b.read());
+            a.send("PICK 0");
+            b.send("PICK 1");
+            while (!a.read().equals("PICKED 2 1")) {
+                // wachten tot beide keuzes verwerkt zijn
+            }
+            a.send("START");
+            while (!a.read().startsWith("START")) {
+                // wachten tot het spel begonnen is
+            }
+            c.send("JOIN " + a.code);
+            assertEquals("NOLOBBY", c.read());
+        }
+    }
+
+    @Test
+    void codeIsNotCaseSensitive() throws IOException {
+        try (TestClient a = host(); TestClient b = new TestClient(server.getLocalPort())) {
+            assertEquals(DungeonServer.CODE_LENGTH, a.code.length());
+            b.send("JOIN " + a.code.toLowerCase());
+            assertEquals("WELCOME 2 " + a.code, b.read());
+        }
+    }
+
+    /** Maak een nieuwe lobby. */
+    private TestClient host() throws IOException {
         TestClient client = new TestClient(server.getLocalPort());
-        assertEquals(expectedWelcome, client.read());
+        client.send("HOST");
+        String[] welcome = client.read().split(" ");
+        assertEquals("WELCOME", welcome[0]);
+        assertEquals("1", welcome[1]);
+        client.code = welcome[2];
+        return client;
+    }
+
+    /** Ga naar de lobby van de host en wacht op WELCOME, zodat de volgorde van de slots vastligt. */
+    private TestClient join(TestClient host, int expectedSlot) throws IOException {
+        TestClient client = new TestClient(server.getLocalPort());
+        client.send("JOIN " + host.code);
+        assertEquals("WELCOME " + expectedSlot + " " + host.code, client.read());
         return client;
     }
 
@@ -139,6 +194,7 @@ class DungeonServerTest {
         private final Socket socket;
         private final BufferedReader in;
         private final PrintWriter out;
+        String code;
 
         TestClient(int port) throws IOException {
             socket = new Socket("localhost", port);
