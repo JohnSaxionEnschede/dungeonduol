@@ -21,7 +21,9 @@ public class Main {
         GameApp.addScreen("Boss Duel", new BossScreen());
         GameApp.addScreen("Victory", new Victory());
         GameApp.addScreen("LoadScreen", new LoadScreen());
-        GameApp.addScreen("Shop", new LoadScreen());
+        GameApp.addScreen("Shop", new Shop());
+        GameApp.addScreen("ScrollsPotions", new ScrollsPotions());
+        GameApp.addScreen("Abilities", new Abilities());
         GameApp.addScreen("Karakter", new KarakterScreen());
         GameApp.addScreen("LevelSelection", new LevelSelection());
         GameApp.addScreen("YourGameScreen", new YourGameScreen());

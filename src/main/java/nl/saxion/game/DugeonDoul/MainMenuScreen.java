@@ -11,16 +11,16 @@ import nl.saxion.gameapp.GameApp;
 import nl.saxion.gameapp.screens.ScalableGameScreen;
 
 public class MainMenuScreen extends ScalableGameScreen {
-    private static final String[] OPTIONS = {"START", "ONLINE", "OPTIONS", "QUIT"};
+    private static final String[] OPTIONS = {"START", "ONLINE", "SHOP", "LOAD GAME", "LEVELS", "Quit"};
 
     // Maten (wereld = 1280x720)
     private static final float PLATE_W = 640f;
     private static final float PLATE_H = 150f;
     private static final float PLATE_TARGET_Y = 520f;   // midden van het titelbord
     private static final float BTN_W = 300f;
-    private static final float BTN_H = 60f;
-    private static final float FIRST_BTN_Y = 350f;
-    private static final float BTN_GAP = 84f;
+    private static final float BTN_H = 50f;
+    private static final float FIRST_BTN_Y = 390f;
+    private static final float BTN_GAP = 65f;
 
     private final MenuDrop drop = new MenuDrop();
     private final MenuDust dust = new MenuDust();
@@ -191,8 +191,18 @@ public class MainMenuScreen extends ScalableGameScreen {
             }
             case 2 -> {
                 // TODO: optiescherm
+                GameApp.switchScreen("Shop");
+                return true;
             }
-            case 3 -> GameApp.quit();
+            case 3 ->{
+                GameApp.switchScreen("LoadScreen");
+                return true;
+            }
+            case 4 ->{
+                GameApp.switchScreen("LevelSelection");
+                return true;
+            }
+            case 5 -> GameApp.quit();
             default -> { }
         }
         return false;
